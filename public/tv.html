@@ -7,7 +7,7 @@ header{display:flex;align-items:center;gap:2vw;padding:2vh 3vw;height:9vh;font-s
 #time{margin-left:auto;font-size:5vh;font-variant-numeric:tabular-nums}#time.low{color:var(--hot)}
 #bar{height:1vh;background:var(--deep)}#bar i{display:block;height:100%;background:var(--sun);transform-origin:left}
 main{flex:1;min-height:0;position:relative;padding:2vh 3vw;display:flex;flex-direction:column}
-footer{height:4vh;padding:0 3vw;font-size:1.9vh;opacity:.7}
+footer{height:6vh;padding:0 3vw;font-size:1.9vh;display:flex;align-items:center;gap:1vw}#ft{margin-right:auto;opacity:.75}footer button:hover{background:var(--step)}footer button:focus-visible{outline:.4vh solid var(--sun)}
 h1{font-size:7vh;line-height:1.1;margin:0;text-wrap:balance}h2{font-size:5vh;line-height:1.15;margin:0;text-wrap:balance}p{margin:0}
 .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3vh;min-height:0}
 .ico{font-size:20vh;line-height:1.1}.rules{font-size:4.4vh;max-width:75vw;text-wrap:balance}
@@ -33,7 +33,7 @@ button{font:inherit;color:inherit;background:none;border:.2vh solid currentColor
 .cf{position:fixed;top:-8vh;font-size:5vh;animation:fall linear infinite}@keyframes fall{to{transform:translateY(115vh) rotate(500deg)}}
 @media(prefers-reduced-motion:reduce){.cf{display:none}.pl{transition:none}}
 </style></head><body>
-<header><span id="ttl"></span><span id="time"></span></header><div id="bar"><i></i></div><main id="m"></main><footer id="ft"></footer>
+<header><span id="ttl"></span><span id="time"></span></header><div id="bar"><i></i></div><main id="m"></main><footer><span id="ft"></span><button data-a="next" id="bn"></button><button data-a="pause" id="bp"></button><button data-a="end">Terminar</button><button data-a="lobby">Reiniciar</button></footer>
 <script>
 const $=s=>document.querySelector(s),m=$('#m'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let V=null,shown=0,evN=0,ui=0,lastS=0,ac=null;
@@ -42,7 +42,9 @@ const tune=a=>a.forEach((f,i)=>beep(f,i*.13,.25));
 const wake=()=>{ac=ac||new AudioContext();ac.resume()};
 const host=b=>fetch('/host',{method:'POST',body:JSON.stringify(b)}).catch(()=>{});
 addEventListener('pointerdown',wake);
-addEventListener('keydown',e=>{wake();if(!V||e.repeat)return;if(e.code==='Space'||e.code==='Enter'){e.preventDefault();host(V.phase==='lobby'?{act:'start'}:V.phase==='end'?{act:'lobby'}:{act:V.paused?'pause':'next',key:V.key})}else if(e.key.toLowerCase()==='p')host({act:'pause'});else if(e.key.toLowerCase()==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()});
+const go=()=>host(V.phase==='lobby'?{act:'start'}:V.phase==='end'?{act:'lobby'}:{act:V.paused?'pause':'next',key:V.key});
+document.querySelectorAll('footer button').forEach(b=>b.onclick=()=>{b.blur();if(!V)return;const a=b.dataset.a;if(a==='next')return go();if(a==='end'&&!confirm('¿Terminar ahora? Gana quien está más arriba.'))return;if(a==='lobby'&&!confirm('¿Reiniciar? Todos vuelven a 0 y a la sala de espera.'))return;host({act:a})});
+addEventListener('keydown',e=>{wake();if(!V||e.repeat)return;if(e.code==='Space'||e.code==='Enter'){e.preventDefault();go()}else if(e.key.toLowerCase()==='p')host({act:'pause'});else if(e.key.toLowerCase()==='f')document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()});
 let live=0,same='';const got=v=>{const s=JSON.stringify({...v,left:0});V=v;V.end=Date.now()+V.left;if(!V.urls)V.urls=[location.origin+'/?s='+V.sala];if(s!==same){same=s;render()}};
 let es;const conn=()=>{es=new EventSource('/events');es.onmessage=e=>{live=Date.now();got(JSON.parse(e.data))};es.onerror=()=>{live=0;if(es.readyState===2)setTimeout(conn,1500)}};conn();
 const t0=Date.now();setInterval(async()=>{if(live||Date.now()-t0<3000)return;try{const r=await fetch('/state');if(r.status===403)return location.reload();const v=await r.json();if(!live)got(v)}catch{}},1000);
@@ -58,8 +60,10 @@ function scene(t){if(!t)return'';
 function render(){const g=V.g,fresh=V.key!==shown;
  $('#ttl').textContent=V.phase==='lobby'||V.phase==='end'?'🪜 La Escalera':`${V.last?'¡Última ronda!':'Ronda '+V.round}${V.hot?' · 🔥 Se sube 1 extra':''}${g?' · '+g.icon+' '+g.name:''}`;
  $('#ft').textContent=V.phase==='lobby'?'Espacio: empezar · F: pantalla completa':(V.phase==='play'&&V.manual?'Espacio: cerrar respuestas':'Espacio: seguir')+' · P: pausa · F: pantalla completa';
+ const live=!['lobby','end'].includes(V.phase);document.querySelectorAll('footer button').forEach(b=>b.style.display=live||b.id==='bn'?'':'none');
+ $('#bn').textContent=V.phase==='lobby'?'Empezar':V.phase==='end'?'Jugar otra vez':V.phase==='play'&&V.manual?'Cerrar respuestas':'Seguir';$('#bp').textContent=V.paused?'Reanudar':'Pausa';
  if(fresh){if(V.phase==='intro')tune([392,523,659]);if(V.phase==='reveal')tune([523,659,784,1047]);if(V.phase==='end')tune([523,523,523,698,880,784,698,1047]);evN=0}
- if(V.phase==='lobby'){const u=V.urls[ui%V.urls.length];m.innerHTML=`<div class="lobby"><div><div class="qr"><img alt="Código QR para entrar" src="/qr?t=${encodeURIComponent(u)}"></div><div class="url">${u.replace(/^https?:\/\//,'').replace(/\/\?s=.*/,'')}</div>${V.sala?`<div class="url" style="margin-top:0">Código: ${V.sala}</div>`:''}${V.urls.length>1?'<button id="alt">¿No abre? Probar otra dirección</button>':''}</div><div><h1>La Escalera</h1><ul><li>${V.sala?'Escaneá el código con la cámara del celu.':'Conectate al wifi de la casa y escaneá el código.'}</li><li>Cada ronda es un desafío: si te va bien subís, si te va mal bajás.</li><li>Los escalones 3 y 6 son seguros: desde ahí no te caés.</li><li>Empezás con 2 comodines secretos para complicar a los demás.</li><li>En el 8 te espera la final contra toda la familia.</li></ul><div class="who">${V.players.map(p=>`<span class="ok" style="opacity:${p.on?1:.5}">${nm(p)}${p.truth?' 🤫':''}</span>`).join('')||'<p>Esperando jugadores…</p>'}</div></div></div>`;const a=$('#alt');if(a)a.onclick=()=>{ui++;render()}}
+ if(V.phase==='lobby'){const u=V.urls[ui%V.urls.length];m.innerHTML=`<div class="lobby"><div><div class="qr"><img alt="Código QR para entrar" src="/qr?t=${encodeURIComponent(u)}"></div><div class="url">${u.replace(/^https?:\/\//,'').replace(/\/\?s=.*/,'')}</div>${V.sala?`<div class="url" style="margin-top:0">Código: ${V.sala}</div>`:''}${V.urls.length>1?'<button id="alt">¿No abre? Probar otra dirección</button>':''}</div><div><h1>La Escalera</h1><ul><li>${V.sala?'Escaneá el código con la cámara del celu.':'Conectate al wifi de la casa y escaneá el código.'}</li><li>Cada ronda es un desafío: si te va bien subís, si te va mal bajás.</li><li>Los escalones 3 y 6 son seguros: desde ahí no te caés.</li><li>Empezás con 2 comodines secretos para complicar a los demás.</li><li>En el 8 te espera la final contra toda la familia.</li></ul><div class="who">${V.players.map(p=>`<span class="ok" style="opacity:${p.on?1:.5}">${nm(p)}${p.truth?' 🤫':''}${p.id===V.host?' 🎮 maneja':''}</span>`).join('')||'<p>Esperando jugadores…</p>'}</div></div></div>`;const a=$('#alt');if(a)a.onclick=()=>{ui++;render()}}
  else if(V.phase==='intro')m.innerHTML=`<div class="mid"><div class="ico">${g.icon}</div><h1>${esc(g.name)}</h1><p class="rules">${esc(g.rules)}</p></div>`;
  else if(V.phase==='look'){if(fresh)m.innerHTML=g.tv.kind==='dots'?scene(g.tv):`<div class="mid">${scene(g.tv)}</div>`}
  else if(V.phase==='play'){if(fresh)m.innerHTML=`<div class="mid"><h2>${esc(g.prompt)}</h2>${scene(g.tv)}${g.opts?`<div class="opts" style="--c:${g.tv||g.opts.length>8?4:g.opts.length>4?3:2}">${g.opts.map(o=>`<div>${esc(o)}</div>`).join('')}</div>`:''}</div><div id="w"></div>`;$('#w').innerHTML=who()}
