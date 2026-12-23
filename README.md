@@ -17,6 +17,7 @@ Todo está en `contenido.js`. Después de guardar, cerrá y volvé a abrir el ju
 
 | Sección | Qué se carga |
 | --- | --- |
+| `orden` | El orden de los juegos. Vacío es al azar. |
 | `preguntasFamilia` | Pregunta y 4 opciones. La correcta va primera. |
 | `numerosFamilia` | Pregunta y un número. |
 | `preguntas`, `numeros` | Lo mismo, pero de cultura general. |

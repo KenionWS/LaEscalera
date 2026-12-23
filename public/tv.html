@@ -48,6 +48,7 @@ let es;const conn=()=>{es=new EventSource('/events');es.onmessage=e=>{live=Date.
 const t0=Date.now();setInterval(async()=>{if(live||Date.now()-t0<3000)return;try{const r=await fetch('/state');if(r.status===403)return location.reload();const v=await r.json();if(!live)got(v)}catch{}},1000);
 const lista=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y '+a.at(-1);
 const nm=p=>`${p.av} ${esc(p.name)}`;
+const tally=()=>{const q=V.players.filter(p=>!V.g.skipIds.includes(p.id));return[q.filter(p=>p.done).length,q.length]};
 const who=()=>`<div class="who">${V.players.filter(p=>!V.g.skipIds.includes(p.id)).map(p=>`<span class="${p.done?'ok':''}">${nm(p)}</span>`).join('')}</div>`;
 function scene(t){if(!t)return'';
  if(t.kind==='dots')return`<div class="dots">${t.cells.map(([x,y])=>`<span style="left:${(x+.7)/15.4*100}%;top:${(y+.6)/8.2*100}%">${t.icon}</span>`).join('')}</div>`;
@@ -56,7 +57,7 @@ function scene(t){if(!t)return'';
  return`<div class="big">${esc(t.text)}</div>`}
 function render(){const g=V.g,fresh=V.key!==shown;
  $('#ttl').textContent=V.phase==='lobby'||V.phase==='end'?'🪜 La Escalera':`${V.last?'¡Última ronda!':'Ronda '+V.round}${V.hot?' · 🔥 Se sube 1 extra':''}${g?' · '+g.icon+' '+g.name:''}`;
- $('#ft').textContent=V.phase==='lobby'?'Espacio: empezar · F: pantalla completa':'Espacio: seguir · P: pausa · F: pantalla completa';
+ $('#ft').textContent=V.phase==='lobby'?'Espacio: empezar · F: pantalla completa':(V.phase==='play'&&V.manual?'Espacio: cerrar respuestas':'Espacio: seguir')+' · P: pausa · F: pantalla completa';
  if(fresh){if(V.phase==='intro')tune([392,523,659]);if(V.phase==='reveal')tune([523,659,784,1047]);if(V.phase==='end')tune([523,523,523,698,880,784,698,1047]);evN=0}
  if(V.phase==='lobby'){const u=V.urls[ui%V.urls.length];m.innerHTML=`<div class="lobby"><div><div class="qr"><img alt="Código QR para entrar" src="/qr?t=${encodeURIComponent(u)}"></div><div class="url">${u.replace(/^https?:\/\//,'').replace(/\/\?s=.*/,'')}</div>${V.sala?`<div class="url" style="margin-top:0">Código: ${V.sala}</div>`:''}${V.urls.length>1?'<button id="alt">¿No abre? Probar otra dirección</button>':''}</div><div><h1>La Escalera</h1><ul><li>${V.sala?'Escaneá el código con la cámara del celu.':'Conectate al wifi de la casa y escaneá el código.'}</li><li>Cada ronda es un desafío: si te va bien subís, si te va mal bajás.</li><li>Los escalones 3 y 6 son seguros: desde ahí no te caés.</li><li>Empezás con 2 comodines secretos para complicar a los demás.</li><li>En el 8 te espera la final contra toda la familia.</li></ul><div class="who">${V.players.map(p=>`<span class="ok" style="opacity:${p.on?1:.5}">${nm(p)}${p.truth?' 🤫':''}</span>`).join('')||'<p>Esperando jugadores…</p>'}</div></div></div>`;const a=$('#alt');if(a)a.onclick=()=>{ui++;render()}}
  else if(V.phase==='intro')m.innerHTML=`<div class="mid"><div class="ico">${g.icon}</div><h1>${esc(g.name)}</h1><p class="rules">${esc(g.rules)}</p></div>`;
@@ -72,11 +73,11 @@ function ladder(fresh){
   V.players.forEach(p=>{let e=document.getElementById('p'+p.id);if(!e)return;const k=n[p.pos]=(n[p.pos]??-1)+1,h=6+p.pos*4.5,gap=Math.min(5.4,(76-h)/c[p.pos]);e.style.left=(p.pos*10.45+.2)+'vw';e.style.bottom=(h+.6+k*gap)+'vh';e.classList.toggle('off',!p.on)})};
  V.players.forEach(p=>{if(!document.getElementById('p'+p.id)){const old=(window.prev||{})[p.id]??0;L.insertAdjacentHTML('beforeend',`<div class="pl" id="p${p.id}" style="left:${old*10.45+.2}vw;bottom:${6+old*4.5+.6}vh"><span>${p.av}</span><span style="font-size:${p.name.length>7?1.9:2.4}vh">${esc(p.name)}</span></div>`)}});
  L.offsetWidth;place();window.prev=Object.fromEntries(V.players.map(p=>[p.id,p.pos]));
- const ev=$('#ev');if(fresh)ev.innerHTML=V.phase==='end'?`<h1 style="font-size:${V.champs.length>2?5:8}vh">👑 ¡${V.champs.length>1?'Ganaron':'Ganó'} ${lista(V.players.filter(p=>V.champs.includes(p.id)).map(p=>esc(p.name)))}!</h1><h2>¡Feliz año para toda la familia!</h2>`:V.cardsOpen?'<h2>¿Alguien tira un comodín?</h2>':'<h2>👑 ¡Llegaron a la final!</h2>';
+ const ev=$('#ev');if(fresh)ev.innerHTML=V.phase==='end'?`<h1 style="font-size:${V.champs.length>2?5:8}vh">👑 ¡${V.champs.length>1?'Ganaron':'Ganó'} ${lista(V.players.filter(p=>V.champs.includes(p.id)).map(p=>esc(p.name)))}!</h1><h2>¡Feliz año para toda la familia!</h2>`:V.cardsOpen?'<h2>¿Alguien tira un comodín?</h2>':V.players.some(p=>p.pos===V.top)?'<h2>👑 ¡Llegaron a la final!</h2>':'<h2>Así va la escalera</h2>';
  V.events.slice(evN).forEach(e=>{ev.insertAdjacentHTML('beforeend',`<div>${e.icon} ${esc(e.text)}</div>`);tune([330,247,196])});evN=V.events.length;
  if(V.phase==='end'&&fresh)for(let i=0;i<36;i++)m.insertAdjacentHTML('beforeend',`<span class="cf" style="left:${Math.random()*98}vw;animation-duration:${3+Math.random()*4}s;animation-delay:-${Math.random()*6}s">${'🎉🥂✨🎊⭐'.match(/./gu)[i%5]}</span>`)}
-setInterval(()=>{if(!V)return;const l=V.paused?V.left:Math.max(0,V.end-Date.now()),hide=V.g&&V.g.hideTimer&&V.phase==='play',on=V.total&&!hide;const s=Math.ceil(l/1000),T=$('#time');
- T.textContent=V.paused?'⏸️ Pausa':on&&['play','look','ladder'].includes(V.phase)?s:'';T.className=on&&s<=5?'low':'';$('#bar i').style.transform=`scaleX(${on?l/V.total:0})`;
+setInterval(()=>{if(!V)return;const l=V.paused?V.left:Math.max(0,V.end-Date.now()),hide=V.g&&V.g.hideTimer&&V.phase==='play',on=V.total&&!hide&&!V.manual;const s=Math.ceil(l/1000),T=$('#time');
+ T.textContent=V.paused?'⏸️ Pausa':V.phase==='play'&&V.manual?(([a,b])=>a===b?'✅ Respondieron todos':`${a} de ${b}`)(tally()):on&&['play','look','ladder'].includes(V.phase)?s:'';T.className=on&&s<=5?'low':'';$('#bar i').style.transform=`scaleX(${on?l/V.total:0})`;
  if(V.phase==='play'&&on&&!V.paused&&s<=5&&s>0&&s!==lastS)beep(880);lastS=s;
  const p=$('#ph');if(p&&V.phase==='play')p.style.filter=`blur(${(Math.max(0,l/V.total-.15)*7).toFixed(2)}vh)`},100);
 </script></body></html>

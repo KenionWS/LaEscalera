@@ -41,6 +41,7 @@ let token=localStorage.token,V=null,sig='',es=null,sel=null,editing=false,tick=n
 const err=t=>{const e=$('#err');e.textContent=t;e.style.display='block';clearTimeout(errT);errT=setTimeout(()=>e.style.display='none',3500)};
 async function post(u,b){try{const r=await(await fetch(u,{method:'POST',body:JSON.stringify({token,...b})})).json();if(r.error)err(r.error);return r}catch{err('Sin conexión. Fijate que estés en el wifi de la casa.');return{error:1}}}
 const steps=n=>Math.abs(n)===1?'1 escalón':Math.abs(n)+' escalones';
+const tally=()=>{const q=V.players.filter(p=>!V.g.skipIds.includes(p.id));return q.filter(p=>p.done).length+'/'+q.length};
 function login(){if(es)es.close();clearInterval(poll);es=null;V=null;sig='';$('#off').style.display='none';$('#host').style.display='none';$('#hd').textContent='🎄 La Escalera';
  m.innerHTML='<form class="mid"><div class="ico">🥂</div><h1>¿Cómo te llamás?</h1><input id="n" maxlength="16" autocomplete="off" aria-label="Tu nombre">'+(askSala?'<label>Código que aparece en la tele<input id="s" maxlength="5" autocomplete="off" autocapitalize="characters"></label>':'')+'<button class="go">Entrar</button><p class="soft">¿Juegan de a dos con un celu? Pongan los dos nombres.</p></form>';
  m.firstChild.onsubmit=async e=>{e.preventDefault();if($('#s'))localStorage.sala=$('#s').value.trim();const nn=$('#n').value,r=await post('/join',{name:nn,sala:localStorage.sala||''});if(r.sala&&!askSala){askSala=true;login();$('#n').value=nn;return}if(r.token){token=localStorage.token=r.token;connect()}}}
@@ -60,7 +61,7 @@ const own=()=>V.me.cards.length?`<div class="own"><b>Tus comodines</b>${V.me.car
 function render(){const me=V.me,g=V.g;
  $('#hd').innerHTML=`<span>${me.av}</span><span>${esc(me.name)}</span>${V.phase==='lobby'?'':`<span class="pos">Escalón ${me.pos}</span>`}`;
  const H=$('#host');H.style.display=me.host?'grid':'none';
- $('#hn').textContent=V.phase==='lobby'?`Empezar (${V.players.length})`:V.phase==='end'?'Jugar otra vez':V.paused?'Seguir':['reveal','judge'].includes(V.phase)?'Seguir ▶':'Saltear ▶';
+ $('#hn').textContent=V.phase==='lobby'?`Empezar (${V.players.length})`:V.phase==='end'?'Jugar otra vez':V.paused?'Seguir':['reveal','judge'].includes(V.phase)?'Seguir ▶':V.phase==='ladder'?(V.deciding?`Seguir ▶ (${V.deciding} con comodín)`:'Seguir ▶'):V.phase==='play'&&V.manual?`Cerrar respuestas (${tally()})`:'Saltear ▶';
  const s=JSON.stringify([V.key,me.answered,V.paused,me.truth,editing,sel,V.phase==='judge'&&[V.groups,pick2,me.host],V.phase==='ladder'&&[me,V.cardsOpen,V.players.map(p=>[p.id,p.pos,p.attacked])]]);
  if(s===sig)return;sig=s;clearInterval(tick);clearTimeout(tick);window.scrollTo(0,0);
  if(V.paused)return m.innerHTML=mid('⏸️','Pausa','Ya seguimos.');
@@ -102,7 +103,7 @@ function play(){pick2=null;const g=V.g,me=V.me,h=`<h1>${esc(g.prompt)}</h1>`;
   tick=setInterval(()=>{const l=Math.max(0,start+10000-Date.now());$('#q').textContent='Quedan '+Math.ceil(l/1000);if(!l&&!sent){sent=true;clearInterval(tick);send(n)}},100)}
 }
 function ladder(){const me=V.me;
- if(!V.cardsOpen){m.innerHTML=mid('👑','¡Hay final!','Mirá la tele.');return}
+ if(!V.cardsOpen){m.innerHTML=V.players.some(p=>p.pos===V.top)?mid('👑','¡Hay final!','Mirá la tele.'):mid('🪜','Escalón '+me.pos,'Mirá la tele.')+own();return}
  const can=me.cards.filter(c=>c.manual);
  if(me.played||!can.length){m.innerHTML=mid('🪜','Escalón '+me.pos,me.played?'Listo. Mirá la tele.':'No tenés comodines para tirar ahora.')+own();return}
  if(sel){const c=can.find(x=>x.id===sel);if(c){m.innerHTML=`<h1>${c.icon} ¿A quién?</h1><div class="cards">${V.players.filter(p=>p.id!==me.id).sort((a,b)=>b.pos-a.pos).map(p=>{const no=p.attacked?'ya lo atacaron':sel==='banana'&&[0,3,6].includes(p.pos)?'piso seguro':sel==='cambiazo'&&p.pos===me.pos?'mismo escalón':sel==='cambiazo'&&Math.abs(p.pos-me.pos)>3?'muy lejos':'';return`<button data-id="${p.id}" ${no?'disabled':''}>${p.av} ${esc(p.name)} · escalón ${p.pos}${no?' ('+no+')':''}</button>`}).join('')}</div><button class="quiet" id="bk">Volver</button>`;
@@ -111,7 +112,7 @@ function ladder(){const me=V.me;
  m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const c=can[b.dataset.i];if(c.target){sel=c.id;render()}else post('/card',{card:c.id})});$('#ps').onclick=()=>post('/card',{card:null})}
 $('#hn').onclick=()=>{if(V.phase==='lobby')post('/host',{act:'start'});else if(V.phase==='end')post('/host',{act:'lobby'});else post('/host',{act:V.paused?'pause':'next',key:V.key})};
 $('#hm').onclick=()=>{const d=$('#dlg'),game=!['lobby','end'].includes(V.phase);
- d.innerHTML=`<div><b>Manejar el juego</b>${game?`<button data-a="pause">${V.paused?'Seguir':'Pausar'}</button><button data-a="end">Terminar: gana quien está más arriba</button>`:''}${V.players.filter(p=>p.id!==V.me.id).map(p=>`<button data-k="${p.id}">Sacar a ${esc(p.name)}</button>`).join('')}<button class="go" data-a="">Cerrar</button></div>`;
- d.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.k){if(!confirm('¿'+b.textContent+'?'))return;post('/host',{act:'kick',id:b.dataset.k})}else if(b.dataset.a){if(b.dataset.a==='end'&&!confirm('¿Terminar el juego ahora?'))return;post('/host',{act:b.dataset.a})}d.close()});d.showModal()};
+ d.innerHTML=`<div><b>Manejar el juego</b>${game?`<button data-a="pause">${V.paused?'Seguir':'Pausar'}</button><button data-a="end">Terminar: gana quien está más arriba</button><button data-a="lobby">Reiniciar el juego</button>`:''}${V.players.filter(p=>p.id!==V.me.id).map(p=>`<button data-k="${p.id}">Sacar a ${esc(p.name)}</button>`).join('')}<button class="go" data-a="">Cerrar</button></div>`;
+ d.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.k){if(!confirm('¿'+b.textContent+'?'))return;post('/host',{act:'kick',id:b.dataset.k})}else if(b.dataset.a){if(b.dataset.a==='end'&&!confirm('¿Terminar el juego ahora?'))return;if(b.dataset.a==='lobby'&&!confirm('¿Reiniciar? Todos vuelven a 0 y a la sala de espera.'))return;post('/host',{act:b.dataset.a})}d.close()});d.showModal()};
 token?connect():login();
 </script></body></html>

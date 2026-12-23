@@ -5,6 +5,13 @@
 // ============================================================
 module.exports = {
 
+  // ORDEN DE LOS JUEGOS. Vacío = al azar (el primero siempre es Telepatía).
+  // Si ponés una lista, se juega en ese orden y, cuando se termina, sigue al azar.
+  // Se pueden repetir. Los nombres posibles son:
+  //   'telepatia', 'oveja', 'probable', 'mentiroso', 'ojo', 'reloj', 'memoria', 'foto', 'pregunta', 'numero'
+  // Ejemplo: orden: ['telepatia', 'pregunta', 'ojo', 'mentiroso', 'pregunta', 'foto'],
+  orden: [],
+
   // PREGUNTAS DE LA FAMILIA. Salen antes que las generales.
   // La respuesta CORRECTA va siempre primera (el juego las mezcla).
   // Sacale las // a los ejemplos y cambialos por los de ustedes.

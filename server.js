@@ -10,9 +10,10 @@ const COOKIE = hash(CLAVE + ':tele').toString('hex');
 const SAVE = process.env.GUARDAR || path.join(__dirname, 'partida.json');
 let sala = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[crypto.randomInt(24)]).join('');
 const SPEED = +process.env.SPEED || 1; // solo para simulaciones
-const TOP = 8, FLOORS = [0, 3, 6], CARDS_MS = 25000;
+const TOP = 8, FLOORS = [0, 3, 6];
 const HOT = 10, LAST = 24; // desde la ronda HOT se sube 1 extra; después de la LAST gana quien esté más arriba
 const ORDER = (process.env.ORDER || '').split(',').filter(Boolean); // solo para pruebas
+let queue = [];
 const FOTOS = path.join(__dirname, 'fotos');
 
 // ---------- utilidades ----------
@@ -52,12 +53,12 @@ const hostId = () => { const h = players.find(online) || players[0]; return h &&
 
 function setPhase(phase, ms, cb, extra = {}) {
   clearTimeout(timer); timer = null; paused = null; key++;
-  S = { ...S, events: [], cardsOpen: false, ...extra, phase };
+  S = { ...S, events: [], cardsOpen: false, manual: false, ...extra, phase };
   onEnd = cb; total = ms || 0; deadline = 0;
   if (ms) arm(ms);
   push();
 }
-function arm(ms) { clearTimeout(timer); deadline = Date.now() + ms; timer = setTimeout(advance, ms / SPEED); }
+function arm(ms) { clearTimeout(timer); deadline = Date.now() + ms; if (!S.manual) timer = setTimeout(advance, ms / SPEED); }
 function advance() { clearTimeout(timer); timer = null; paused = null; const f = onEnd; onEnd = null; if (f) f(); }
 
 // Baja respetando los pisos seguros; sube hasta el tope.
@@ -184,10 +185,10 @@ const low = A => { let b = null; for (const [id, v] of A) if (v >= 0 && (b === n
 const DUELS = [
   { icon: '🟢', name: 'Duelo: ¡Verde!', rules: 'Cuando tu celu se ponga verde, tocá. Si te adelantás, perdés. Gana un comodín.', make() {
     const wait = 2500 + rnd(4500);
-    return { prompt: 'Esperá el verde...', input: 'verde', wait, ms: wait + 7000, hideTimer: true, tv: { kind: 'big', text: 'Ojos en el celu' }, winner: low, label: v => v < 0 ? 'Se adelantó' : secs(v) };
+    return { prompt: 'Esperá el verde...', input: 'verde', auto: true, wait, ms: wait + 7000, hideTimer: true, tv: { kind: 'big', text: 'Ojos en el celu' }, winner: low, label: v => v < 0 ? 'Se adelantó' : secs(v) };
   } },
   { icon: '👆', name: 'Duelo: Dedos locos', rules: 'Tocá el botón todas las veces que puedas en 10 segundos. Gana un comodín.', make: () => (
-    { prompt: '¡Tocá, tocá, tocá!', input: 'toques', ms: 14000, tv: { kind: 'big', text: '¡Tocá, tocá, tocá!' }, winner: A => low(new Map([...A].map(([id, v]) => [id, 1000 - v]))), label: v => `${v} toques` }) },
+    { prompt: '¡Tocá, tocá, tocá!', input: 'toques', auto: true, ms: 14000, tv: { kind: 'big', text: '¡Tocá, tocá, tocá!' }, winner: A => low(new Map([...A].map(([id, v]) => [id, 1000 - v]))), label: v => `${v} toques` }) },
   { icon: '🔢', name: 'Duelo: El más bajo', rules: 'Elegí un número. Gana el más bajo que no haya elegido nadie más.', make: () => (
     { prompt: 'Elegí el número más bajo que nadie más elija', input: 'opciones', opts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(String), ms: 30000,
       winner: A => { const c = counts(A); return low(new Map([...A].filter(([, v]) => c[v] === 1))); } }) },
@@ -196,11 +197,12 @@ const DUELS = [
 // ---------- flujo ----------
 function newGame() {
   used = new Set(); bag = []; last = '';
+  queue = (ORDER.length ? ORDER : C.orden || []).filter(t => G[t] || console.log(`Ojo: en "orden" no existe el juego "${t}"`));
   for (const p of players) Object.assign(p, { pos: 0, cards: [pick(['banana', 'cambiazo']), pick(['doble', 'escudo', 'espejo'])], played: false, attacked: false, doble: false });
   S = { phase: 'lobby', round: 0 };
 }
 function nextType() {
-  if (ORDER.length) return ORDER.shift();
+  while (queue.length) { const t = queue.shift(); if (!G[t].can || G[t].can()) return t; }
   if (!last) return 'telepatia';
   for (let tries = 0; tries < 2; tries++) {
     const i = bag.findIndex(t => t !== last && (!G[t].can || G[t].can()));
@@ -220,7 +222,7 @@ function play(meta, game, done, skipIds = []) {
   const A = new Map();
   if (game.skip) skipIds = [game.skip];
   const g = { icon: meta.icon, name: meta.name, rules: meta.rules, ...game, skipIds };
-  const start = () => setPhase('play', game.ms, () => game.input === 'texto' ? judge(g, A, done) : done(g, A));
+  const start = () => setPhase('play', game.ms, () => game.input === 'texto' ? judge(g, A, done) : done(g, A), { manual: !game.auto }); // manual: cierra quien maneja
   setPhase('intro', 7000, () => game.look ? setPhase('look', game.look, start) : start(), { g, A, reveal: null });
 }
 // Respuestas escritas: se agrupan solas y quien maneja junta o anula lo que haga falta.
@@ -262,10 +264,9 @@ function showReveal(g, r, rows, next) {
 const usable = p => online(p) && !p.played && p.cards.some(c => CARD[c].manual);
 function ladder() {
   const fin = players.filter(p => p.pos === TOP);
-  if (fin.length) return setPhase('ladder', 6000, () => final(fin));
+  if (fin.length) return setPhase('ladder', 0, () => final(fin));
   const next = () => S.round % 4 === 0 && S.duel !== S.round ? duel() : nextRound();
-  setPhase('ladder', CARDS_MS, next, { cardsOpen: true });
-  if (!players.some(usable)) { arm(7000); total = 7000; push(); }
+  setPhase('ladder', 0, next, { cardsOpen: true });
 }
 function playCard(p, card, targetId) {
   if (S.phase !== 'ladder' || !S.cardsOpen || paused || p.played) return 'Ahora no se puede';
@@ -297,7 +298,7 @@ function playCard(p, card, targetId) {
   S.events.push({ icon: def.icon, text });
   cardsCheck();
 }
-function cardsCheck() { if (!players.some(usable) && deadline - Date.now() > 5000) { arm(5000); total = 5000; } push(); }
+function cardsCheck() { push(); }
 
 function duel() {
   S.duel = S.round;
@@ -305,7 +306,7 @@ function duel() {
   play(D, D.make(), (g, A) => {
     const w = byId(g.winner(A)); let note = '';
     if (w) { const c = pick(Object.keys(CARD)); w.cards.push(c); note = 'Se lleva un comodín secreto'; }
-    showReveal(g, { big: w ? `${w.av} ${w.name}` : 'No ganó nadie', note }, players.filter(p => A.has(p.id)).map(p => ({ id: p.id, text: label(g, A.get(p.id)), d: 0, win: p === w })), nextRound);
+    showReveal(g, { big: w ? `${w.av} ${w.name}` : 'No ganó nadie', note }, players.filter(p => A.has(p.id)).map(p => ({ id: p.id, text: label(g, A.get(p.id)), d: 0, win: p === w })), () => setPhase('ladder', 0, nextRound));
   });
 }
 function final(fin) {
@@ -340,7 +341,7 @@ function view(p) {
   const left = paused !== null ? paused : deadline ? Math.max(0, deadline - Date.now()) : 0;
   const v = { key, phase: S.phase, round: S.round, left, total, paused: paused !== null, host: h, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
     players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), truth: !!q.truth, doble: q.doble, attacked: q.attacked })),
-    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', reveal: S.reveal, champs: S.champs };
+    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs };
   if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
     v.g = { icon: g.icon, name: g.name, rules: g.rules, skipIds: g.skipIds, finalists: g.finalists };
     if (S.phase !== 'intro') Object.assign(v.g, { input: g.input, hideTimer: g.hideTimer });
@@ -363,18 +364,18 @@ function save() { // para no perder la partida si el servidor se reinicia
   if (saving) return;
   saving = setTimeout(() => {
     saving = null;
-    const data = { at: Date.now(), sala, round: S.round, duel: S.duel, phase: S.phase, last, bag, used: [...used], players: players.map(({ streams, seen, ...p }) => p) };
+    const data = { at: Date.now(), sala, round: S.round, duel: S.duel, phase: S.phase, last, bag, queue, used: [...used], players: players.map(({ streams, seen, ...p }) => p) };
     fs.writeFile(SAVE + '.tmp', JSON.stringify(data), e => e ? console.error('No se pudo guardar la partida:', e.message) : fs.rename(SAVE + '.tmp', SAVE, () => {}));
   }, 400);
 }
 function restore() {
   let d; try { d = JSON.parse(fs.readFileSync(SAVE, 'utf8')); } catch { return; }
   if (Date.now() - d.at > 6 * 3600e3 || !d.players.length) return;
-  sala = d.sala; last = d.last; bag = d.bag; used = new Set(d.used);
+  sala = d.sala; last = d.last; bag = d.bag; queue = d.queue || []; used = new Set(d.used);
   players = d.players.map(p => ({ ...p, streams: new Set(), seen: 0 }));
   if (d.phase === 'lobby' || d.phase === 'end') return;
   S = { phase: 'ladder', round: d.round, duel: d.duel };
-  ladder(); hostAct({ act: 'pause' }); // vuelve en pausa, en la escalera
+  ladder(); // vuelve a la escalera y espera a quien maneja
 }
 function push() {
   save();
@@ -386,7 +387,7 @@ let wasOn = '';
 setInterval(() => { const s = players.map(p => +online(p)).join(''); if (s !== wasOn) { wasOn = s; push(); checkAll(); } }, 1500).unref();
 
 function checkAll() {
-  if (S.phase !== 'play' || paused !== null) return;
+  if (S.phase !== 'play' || S.manual || paused !== null) return;
   const need = players.filter(p => online(p) && !S.g.skipIds.includes(p.id));
   if (need.length && need.every(p => S.A.has(p.id))) advance();
 }
