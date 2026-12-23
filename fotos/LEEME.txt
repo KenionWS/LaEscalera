@@ -1,0 +1,9 @@
+Poné acá fotos familiares (.jpg o .png). El NOMBRE DEL ARCHIVO es la respuesta.
+
+Ejemplos:
+  Tia Marta.jpg
+  Casamiento de los abuelos.jpg
+
+Con 4 fotos o más, el juego "Foto que se aclara" las usa.
+Con menos, usa dibujos. Las fotos de iPhone en formato .heic no sirven:
+hay que pasarlas a .jpg.
