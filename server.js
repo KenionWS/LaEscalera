@@ -49,7 +49,6 @@ let key = Date.now(), timer = null, onEnd = null, deadline = 0, total = 0, pause
 const tvs = new Set();
 const online = p => p.streams.size > 0 || Date.now() - p.seen < 7000;
 const byId = id => players.find(p => p.id === id);
-const hostId = () => { const h = players.find(online) || players[0]; return h && h.id; };
 
 function setPhase(phase, ms, cb, extra = {}) {
   clearTimeout(timer); timer = null; paused = null; key++;
@@ -225,7 +224,7 @@ function play(meta, game, done, skipIds = []) {
   const start = () => setPhase('play', game.ms, () => game.input === 'texto' ? judge(g, A, done) : done(g, A), { manual: !game.auto }); // manual: cierra quien maneja
   setPhase('intro', 7000, () => game.look ? setPhase('look', game.look, start) : start(), { g, A, reveal: null });
 }
-// Respuestas escritas: se agrupan solas y quien maneja junta o anula lo que haga falta.
+// Respuestas escritas: se agrupan solas y desde la tele se junta o anula lo que haga falta.
 function regroup(g) {
   g.groups = [];
   for (const [id, t] of g.raw) {
@@ -337,9 +336,9 @@ function ips() {
   return out.sort((x, y) => x.bad - y.bad).map(x => x.a);
 }
 function view(p) {
-  const g = S.g, tv = !p, h = hostId();
+  const g = S.g, tv = !p;
   const left = paused !== null ? paused : deadline ? Math.max(0, deadline - Date.now()) : 0;
-  const v = { key, phase: S.phase, round: S.round, left, total, paused: paused !== null, host: h, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
+  const v = { key, phase: S.phase, round: S.round, left, total, paused: paused !== null, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
     players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), truth: !!q.truth, doble: q.doble, attacked: q.attacked })),
     events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs };
   if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
@@ -353,7 +352,7 @@ function view(p) {
   if (tv) { const l = ips(); if (LOCAL) v.urls = (l.length ? l : ['localhost']).map(a => `http://${a}:${PORT}`); else v.sala = sala; }
   else {
     v.reveal = S.reveal && { ...S.reveal, tv: undefined };
-    v.me = { id: p.id, name: p.name, av: p.av, pos: p.pos, host: p.id === h, played: p.played, answered: !!(S.A && S.A.has(p.id)),
+    v.me = { id: p.id, name: p.name, av: p.av, pos: p.pos, played: p.played, answered: !!(S.A && S.A.has(p.id)),
       skip: g && g.skipIds.includes(p.id) ? g.skipText : '', truth: p.truth, cards: p.cards.map(c => ({ id: c, ...CARD[c] })) };
   }
   return v;
@@ -493,7 +492,7 @@ const server = http.createServer((req, res) => {
     try {
       const b = JSON.parse(body), p = b.token && players.find(q => q.token === b.token);
       if (u.pathname === '/join') out = join(b);
-      else if (u.pathname === '/host') out = tele || (p && p.id === hostId()) ? hostAct(b) : { error: 'Solo quien maneja el juego' };
+      else if (u.pathname === '/host') out = tele ? hostAct(b) : { error: 'El juego se maneja desde la tele' };
       else if (!p) out = { error: 'Volvé a entrar', kicked: true };
       else if (u.pathname === '/answer') out = answer(p, b);
       else if (u.pathname === '/card') { const e = playCard(p, b.card, b.target); if (e) out = { error: e }; }

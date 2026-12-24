@@ -24,25 +24,19 @@ button:focus-visible,input:focus-visible{outline:4px solid var(--sun);outline-of
 .soft{opacity:.8;font-size:20px}
 .cards{display:grid;gap:10px}.c{display:flex;gap:12px;align-items:center}.c .i{font-size:36px}.c small{display:block;font-weight:400;font-size:18px;line-height:1.25}
 .own{background:#f6e8c4;border-radius:16px;padding:12px 16px}
-#host{position:sticky;bottom:0;background:#f1dfb0;padding:10px 18px calc(10px + env(safe-area-inset-bottom));display:none;grid-template-columns:1fr auto;gap:10px}
-#host button{min-height:54px;padding:8px 18px}#host button:last-child{width:auto}
 #err{position:fixed;left:16px;right:16px;top:70px;background:var(--hot);color:#fff;border-radius:14px;padding:14px 18px;font-weight:700;display:none;z-index:9}
 #off{display:none;background:var(--hot);color:#fff;text-align:center;padding:6px;font-weight:700}
-dialog{border:0;border-radius:20px;padding:20px;width:min(92vw,460px);background:var(--bg);color:var(--ink);font-size:20px}dialog::backdrop{background:#000a}
-dialog div{display:grid;gap:10px}
 </style></head><body>
-<div id="off">Reconectando…</div><header id="hd"></header><main id="m"></main><div id="host"><button class="go" id="hn"></button><button id="hm">⚙️ Opciones</button></div>
-<div id="err" role="alert"></div><dialog id="dlg"></dialog>
+<div id="off">Reconectando…</div><header id="hd"></header><main id="m"></main><div id="err" role="alert"></div>
 <script>
 const $=s=>document.querySelector(s),m=$('#m'),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const qs=new URLSearchParams(location.search).get('s');if(qs){localStorage.sala=qs;history.replaceState(null,'','/')}
-let askSala=false,poll=null,live=0,pick2=null;
+let askSala=false,poll=null,live=0;
 let token=localStorage.token,V=null,sig='',es=null,sel=null,editing=false,tick=null,errT;
 const err=t=>{const e=$('#err');e.textContent=t;e.style.display='block';clearTimeout(errT);errT=setTimeout(()=>e.style.display='none',3500)};
 async function post(u,b){try{const r=await(await fetch(u,{method:'POST',body:JSON.stringify({token,...b})})).json();if(r.error)err(r.error);return r}catch{err('Sin conexión. Fijate que estés en el wifi de la casa.');return{error:1}}}
 const steps=n=>Math.abs(n)===1?'1 escalón':Math.abs(n)+' escalones';
-const tally=()=>{const q=V.players.filter(p=>!V.g.skipIds.includes(p.id));return q.filter(p=>p.done).length+'/'+q.length};
-function login(){if(es)es.close();clearInterval(poll);es=null;V=null;sig='';$('#off').style.display='none';$('#host').style.display='none';$('#hd').textContent='🎄 La Escalera';
+function login(){if(es)es.close();clearInterval(poll);es=null;V=null;sig='';$('#off').style.display='none';$('#hd').textContent='🎄 La Escalera';
  m.innerHTML='<form class="mid"><div class="ico">🥂</div><h1>¿Cómo te llamás?</h1><input id="n" maxlength="16" autocomplete="off" aria-label="Tu nombre">'+(askSala?'<label>Código que aparece en la tele<input id="s" maxlength="5" autocomplete="off" autocapitalize="characters"></label>':'')+'<button class="go">Entrar</button><p class="soft">¿Juegan de a dos con un celu? Pongan los dos nombres.</p></form>';
  m.firstChild.onsubmit=async e=>{e.preventDefault();if($('#s'))localStorage.sala=$('#s').value.trim();const nn=$('#n').value,r=await post('/join',{name:nn,sala:localStorage.sala||''});if(r.sala&&!askSala){askSala=true;login();$('#n').value=nn;return}if(r.token){token=localStorage.token=r.token;connect()}}}
 const out=()=>{localStorage.removeItem('token');token=null;login()};
@@ -60,16 +54,14 @@ const mid=(i,t,s='')=>`<div class="mid"><div class="ico">${i}</div><h1>${t}</h1>
 const own=()=>V.me.cards.length?`<div class="own"><b>Tus comodines</b>${V.me.cards.map(c=>`<div class="c"><span class="i">${c.icon}</span><span><b>${c.name}</b><small>${c.text}</small></span></div>`).join('')}</div>`:'';
 function render(){const me=V.me,g=V.g;
  $('#hd').innerHTML=`<span>${me.av}</span><span>${esc(me.name)}</span>${V.phase==='lobby'?'':`<span class="pos">Escalón ${me.pos}</span>`}`;
- const H=$('#host');H.style.display=me.host?'grid':'none';
- $('#hn').textContent=V.phase==='lobby'?`Empezar (${V.players.length})`:V.phase==='end'?'Jugar otra vez':V.paused?'Seguir':['reveal','judge'].includes(V.phase)?'Seguir ▶':V.phase==='ladder'?(V.deciding?`Seguir ▶ (${V.deciding} con comodín)`:'Seguir ▶'):V.phase==='play'&&V.manual?`Cerrar respuestas (${tally()})`:'Saltear ▶';
- const s=JSON.stringify([V.key,me.answered,V.paused,me.truth,editing,sel,V.phase==='judge'&&[V.groups,pick2,me.host],V.phase==='ladder'&&[me,V.cardsOpen,V.players.map(p=>[p.id,p.pos,p.attacked])]]);
+ const s=JSON.stringify([V.key,me.answered,V.paused,me.truth,editing,sel,V.phase==='ladder'&&[me,V.cardsOpen,V.players.map(p=>[p.id,p.pos,p.attacked])]]);
  if(s===sig)return;sig=s;clearInterval(tick);clearTimeout(tick);window.scrollTo(0,0);
  if(V.paused)return m.innerHTML=mid('⏸️','Pausa','Ya seguimos.');
  if(V.phase==='lobby')return lobby();
  if(V.phase==='intro')return m.innerHTML=mid(g.icon,esc(g.name),esc(g.rules));
  if(V.phase==='look')return m.innerHTML=mid('📺','¡Mirá la tele!',esc(g.rules));
  if(V.phase==='play')return play();
- if(V.phase==='judge')return judge();
+ if(V.phase==='judge')return m.innerHTML=mid('🧐','Revisando respuestas','Mirá la tele. ¿Alguna es la misma? ¡Discutan!');
  if(V.phase==='reveal'){const r=V.reveal.rows.find(x=>x.id===me.id);let i='👏',t='Mirá la tele';
   if(r){if(r.win){i='🏆';t=g.finalists?'¡Ganaste La Escalera!':'¡Ganaste un comodín!'}else if(r.d>0){i='🎉';t='¡Subís '+steps(r.d)+'!'}else if(r.d<0){i='🙈';t='Bajás '+steps(r.d)}else{i='😌';t=r.safe?(me.pos?'Te salvó el piso seguro':'Seguís en el 0. ¡Ya vas a subir!'):'Te quedás donde estás'}}
   return m.innerHTML=mid(i,t,esc(V.reveal.big))+own()}
@@ -78,16 +70,10 @@ function render(){const me=V.me,g=V.g;
 }
 function lobby(){const t=V.me.truth;
  if(t&&!editing){m.innerHTML=mid('🤫','¡Listo!','Ya entraste. No le cuentes a nadie cuál es tu mentira.')+'<button class="quiet">Cambiar mis frases</button>';m.querySelector('button').onclick=()=>{editing=true;render()};return}
- m.innerHTML=`<h1>¡Ya estás adentro!</h1><p>Mientras esperás, contá <b>dos verdades y una mentira</b> sobre vos. Se usan en el juego.</p><form style="display:grid;gap:14px"><label>Verdad 1<input maxlength="90" autocomplete="off"></label><label>Verdad 2<input maxlength="90" autocomplete="off"></label><label>Mentira<input maxlength="90" autocomplete="off"></label><button class="go">Guardar</button></form><p class="soft">Es opcional. Dejá el celu sin bloquear durante el juego.</p>`;
+ m.innerHTML=`<h1>¡Ya estás adentro!</h1><p>Mientras esperás, contá <b>dos verdades y una mentira</b> sobre vos. Se usan en el juego.</p><form style="display:grid;gap:14px"><label>Verdad 1<input maxlength="90" autocomplete="off"></label><label>Verdad 2<input maxlength="90" autocomplete="off"></label><label>Mentira<input maxlength="90" autocomplete="off"></label><button class="go">Guardar</button></form><p class="soft">Es opcional. El juego arranca desde la tele. Dejá el celu sin bloquear durante el juego.</p>`;
  const I=[...m.querySelectorAll('input')];if(t)I.forEach((x,i)=>x.value=t[i]);
  m.querySelector('form').onsubmit=async e=>{e.preventDefault();editing=false;const r=await post('/truth',{t:I.map(x=>x.value)});if(r.error)editing=!!t}}
-function judge(){
- if(!V.me.host)return m.innerHTML=mid('🧐','Revisando respuestas','¿Alguna es la misma? ¡Discutan!');
- const act=b=>{pick2=null;post('/host',{...b,key:V.key}).then(render)},P=V.groups.find(x=>x.id===pick2);
- m.innerHTML=`<h1>${P?'¿Cuál es igual a “'+esc(P.text)+'”?':'¿Hay alguna repetida?'}</h1><p class="soft">${P?'Tocá la otra para juntarlas.':'Tocá una respuesta para juntarla con otra o anularla. Si está todo bien, dale a Seguir.'}</p><div class="cards">${V.groups.map(x=>`<button data-g="${x.id}" style="${x.id===pick2?'background:var(--sun);':''}${x.ok?'':'text-decoration:line-through;opacity:.6'}">${esc(x.text)}${x.n>1?' ×'+x.n:''}</button>`).join('')}</div>${P?`<button id="jv">${P.ok?'Esa no vale':'Sí vale'}</button><button class="quiet" id="jb">Cancelar</button>`:'<button class="quiet" id="ju">Deshacer cambios</button>'}`;
- m.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const id=+b.dataset.g;if(P&&id!==pick2)act({act:'merge',a:pick2,b:id});else{pick2=P?null:id;render()}});
- if(P){$('#jv').onclick=()=>act({act:'void',a:pick2});$('#jb').onclick=()=>{pick2=null;render()}}else $('#ju').onclick=()=>act({act:'regroup'})}
-function play(){pick2=null;const g=V.g,me=V.me,h=`<h1>${esc(g.prompt)}</h1>`;
+function play(){const g=V.g,me=V.me,h=`<h1>${esc(g.prompt)}</h1>`;
  if(me.skip)return m.innerHTML=mid('😐',esc(me.skip));
  if(me.answered)return m.innerHTML=mid('✅','¡Listo!','Esperamos a los demás.');
  const start=V.end-V.total;
@@ -110,9 +96,5 @@ function ladder(){const me=V.me;
   m.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{const card=sel;sel=null;post('/card',{card,target:b.dataset.id}).then(render)});$('#bk').onclick=()=>{sel=null;render()};return}sel=null}
  m.innerHTML=`<h1>¿Tirás un comodín?</h1><div class="cards">${can.map((c,i)=>`<button class="c" data-i="${i}"><span class="i">${c.icon}</span><span>${c.name}<small>${c.text}</small></span></button>`).join('')}</div><button class="go" id="ps">Ahora no</button>${own().includes('escudo')||me.cards.some(c=>!c.manual)?'<p class="soft">Tu '+me.cards.filter(c=>!c.manual).map(c=>c.icon+' '+c.name.toLowerCase()).join(' y ')+' se usa solo cuando te ataquen.</p>':''}`;
  m.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{const c=can[b.dataset.i];if(c.target){sel=c.id;render()}else post('/card',{card:c.id})});$('#ps').onclick=()=>post('/card',{card:null})}
-$('#hn').onclick=()=>{if(V.phase==='lobby')post('/host',{act:'start'});else if(V.phase==='end')post('/host',{act:'lobby'});else post('/host',{act:V.paused?'pause':'next',key:V.key})};
-$('#hm').onclick=()=>{const d=$('#dlg'),game=!['lobby','end'].includes(V.phase);
- d.innerHTML=`<div><b>🎮 Manejás el juego</b>${game?`<button data-a="pause">${V.paused?'Seguir':'Pausar'}</button><button data-a="end">Terminar ahora (gana quien está más arriba)</button><button data-a="lobby">Reiniciar la partida</button>`:''}${V.players.filter(p=>p.id!==V.me.id).map(p=>`<button data-k="${p.id}">Sacar a ${esc(p.name)}</button>`).join('')}<button class="go" data-a="">Cerrar</button></div>`;
- d.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(b.dataset.k){if(!confirm('¿'+b.textContent+'?'))return;post('/host',{act:'kick',id:b.dataset.k})}else if(b.dataset.a){if(b.dataset.a==='end'&&!confirm('¿Terminar el juego ahora?'))return;if(b.dataset.a==='lobby'&&!confirm('¿Reiniciar? Todos vuelven a 0 y a la sala de espera.'))return;post('/host',{act:b.dataset.a})}d.close()});d.showModal()};
 token?connect():login();
 </script></body></html>
