@@ -26,3 +26,4 @@ Ahí se agrega, edita y borra todo, se prenden o apagan juegos y se define el or
 - `CLAVE` (obligatoria, 8 caracteres o más): abre la tele y el admin. No la subas al repositorio.
 - `DATOS` (necesaria en Hostinger): ruta de una carpeta fuera del código, por ejemplo `/home/usuario/escalera-datos`. Sin esto, cada deploy borra lo cargado en el admin.
 - Tele: `https://tu-subdominio/tv`. Admin: `https://tu-subdominio/admin`.
+- Para saber dónde guarda el servidor: `/admin`, en "Copia de seguridad". Si los datos corren riesgo de borrarse, el admin muestra un cartel amarillo.
