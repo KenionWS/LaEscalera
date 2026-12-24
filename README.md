@@ -24,5 +24,5 @@ Ahí se agrega, edita y borra todo, se prenden o apagan juegos y se define el or
 
 - Comando de inicio: `npm start`
 - `CLAVE` (obligatoria, 8 caracteres o más): abre la tele y el admin. No la subas al repositorio.
-- `DATOS` (recomendada): ruta de una carpeta fuera del código, para que un deploy no borre lo cargado.
+- `DATOS` (necesaria en Hostinger): ruta de una carpeta fuera del código, por ejemplo `/home/usuario/escalera-datos`. Sin esto, cada deploy borra lo cargado en el admin.
 - Tele: `https://tu-subdominio/tv`. Admin: `https://tu-subdominio/admin`.
