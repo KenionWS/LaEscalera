@@ -386,8 +386,9 @@ let wasOn = '';
 setInterval(() => { const s = players.map(p => +online(p)).join(''); if (s !== wasOn) { wasOn = s; push(); checkAll(); } }, 1500).unref();
 
 function checkAll() {
-  if (S.phase !== 'play' || S.manual || paused !== null) return;
-  const need = players.filter(p => online(p) && !S.g.skipIds.includes(p.id));
+  if (S.phase !== 'play' || paused !== null) return;
+  // Se cierra solo cuando respondieron todos. Si a alguien se le bloqueó el celu, se lo espera (o se cierra desde la tele).
+  const need = players.filter(p => (S.manual || online(p)) && !S.g.skipIds.includes(p.id));
   if (need.length && need.every(p => S.A.has(p.id))) advance();
 }
 
