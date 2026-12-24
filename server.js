@@ -3,7 +3,9 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const qr = require('./qr');
 const PORT = +process.env.PORT || process.env.PORT || 3000;
 // Dos modos. LOCAL=1: en la notebook, confía en esa máquina. Si no: online, exige CLAVE para la tele y código de sala para los celus.
-const LOCAL = process.env.LOCAL === '1', CLAVE = process.env.CLAVE || '';
+// Algunos paneles guardan la clave con comillas o espacios alrededor: se ignoran, igual que al escribirla.
+const limpiarClave = s => String(s || '').trim().replace(/^(['"])(.*)\1$/s, '$2').trim();
+const LOCAL = process.env.LOCAL === '1', CLAVE = limpiarClave(process.env.CLAVE);
 if (!LOCAL && CLAVE.length < 8) { console.error('\n  Falta la variable CLAVE (8 caracteres o más) para la pantalla de la tele.\n  Para jugar en esta computadora usá Jugar.bat.\n'); process.exit(1); }
 const hash = s => crypto.createHash('sha256').update('escalera:' + s).digest();
 const COOKIE = hash(CLAVE + ':tele').toString('hex');
@@ -581,7 +583,7 @@ const server = http.createServer((req, res) => {
     let out; const body = Buffer.concat(chunks).toString('utf8');
     if (u.pathname === '/tv' || u.pathname === '/admin') {
       if (LOCAL || tooMany()) return login(res, 'Esperá un minuto y probá de nuevo.', u.pathname);
-      if (!crypto.timingSafeEqual(hash(new URLSearchParams(body).get('clave') || ''), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.', u.pathname); }
+      if (!crypto.timingSafeEqual(hash(limpiarClave(new URLSearchParams(body).get('clave'))), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.', u.pathname); }
       const https = String(req.headers['x-forwarded-proto'] || '').startsWith('https') || req.socket.encrypted;
       res.writeHead(303, { Location: u.pathname, 'Set-Cookie': `tele=${COOKIE}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${https ? '; Secure' : ''}` }); return res.end();
     }
