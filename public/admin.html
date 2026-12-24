@@ -1,0 +1,88 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar La Escalera</title>
+<style>
+:root{--ink:#12302d;--bg:#fff6e2;--card:#fff;--line:#dccfae;--soft:#5b6f6b;--go:#0b6b5d;--hot:#b8331a;--sun:#ffc83d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+header{background:var(--ink);color:var(--bg);padding:12px 20px;display:flex;gap:16px;align-items:center;font-weight:700}header a{color:var(--sun);margin-left:auto}
+.wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1120px;margin:0 auto;padding:20px}
+nav{display:grid;gap:2px;align-content:start}nav a{display:flex;gap:8px;padding:9px 12px;border-radius:10px;color:inherit;text-decoration:none}nav a:hover{background:#f6e8c4}nav a.on{background:var(--ink);color:var(--bg);font-weight:700}nav a.off{opacity:.55;text-decoration:line-through}nav small{margin-left:auto}
+h1{font-size:28px;margin:0 0 4px;line-height:1.2}h2{font-size:20px;margin:30px 0 4px}p{margin:0 0 12px}.soft{color:var(--soft)}
+button,.btn{font:inherit;font-weight:700;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:42px;display:inline-block}button:hover,.btn:hover{border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+button.go{background:var(--go);border-color:var(--go);color:#fff}button.del{color:var(--hot)}button.ic{padding:6px 11px}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input[type=text],input[type=search],select{font:inherit;width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:42px}
+label{display:grid;gap:3px;font-weight:700;font-size:15px}label input{font-weight:400;font-size:17px}
+form{background:#f6e8c4;border-radius:14px;padding:16px;display:grid;gap:12px;margin:10px 0 14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.par{display:grid;grid-template-columns:170px 1fr;gap:12px}.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}ul.list>li{padding:10px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #efe5cc}ul.list>li:first-child{border-top:0}ul.list form{flex:1;margin:0}
+.tx{flex:1;min-width:0;overflow-wrap:anywhere}.tx small{display:block;color:var(--soft)}.tx b.ok{color:var(--go)}.emo{font-size:26px}
+.sw{display:flex;align-items:center;gap:8px;font-size:16px}.sw input{width:22px;height:22px;accent-color:var(--go)}
+.warn{background:#ffe3a3;border-radius:10px;padding:10px 14px}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:12px}.foto{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:8px}.foto img{width:100%;height:150px;object-fit:contain;background:#f6e8c4;border-radius:8px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;display:none;gap:14px;align-items:center;max-width:92vw;z-index:9}#toast.bad{background:var(--hot)}#toast button{background:none;border:0;color:var(--sun);min-height:0;padding:4px}
+@media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}nav{display:flex;overflow-x:auto}nav a{white-space:nowrap}.two,.par{grid-template-columns:minmax(0,1fr)}ul.list>li{flex-wrap:wrap}.tx{flex-basis:100%}}
+</style></head><body>
+<header><span>🪜 La Escalera · Administrar</span><a href="/tv">Ir a la tele</a></header>
+<div class="wrap"><nav id="nav" aria-label="Secciones"></nav><main id="m"></main></div><div id="toast" role="status"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let D=null,edit=null,q={},pend=[],tt;
+const toast=(t,bad,undo)=>{const e=$('#toast');e.className=bad?'bad':'';e.innerHTML=`<span>${esc(t)}</span>${undo?'<button>Deshacer</button>':''}`;e.style.display='flex';if(undo)$('button',e).onclick=()=>{e.style.display='none';undo()};clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',undo?8000:bad?7000:2500)};
+async function post(a,b){let r;try{const x=await fetch('/admin/'+a,{method:'POST',body:JSON.stringify(b)});r=await x.json()}catch{r={error:'No se pudo guardar. Fijate la conexión y probá de nuevo.'}}if(r.error){toast(r.error,true);return false}D=r;return true}
+async function save(lista,items,msg,undo){const antes=structuredClone(D.contenido[lista]);const ok=await post('guardar',{lista,items,rev:D.rev});if(ok){edit=null;draw();toast(msg||'Guardado',false,undo?()=>save(lista,antes,'Listo, lo dejé como estaba'):null)}return ok}
+const sec=()=>decodeURIComponent(location.hash.slice(1))||'juegos';
+const J=id=>D.juegos.find(j=>j.id===id),apag=id=>D.contenido.apagados.includes(id);
+const deJuego=id=>Object.entries(D.listas).filter(([,l])=>l.juego===id);
+const conFoto=()=>D.juegos.filter(j=>deJuego(j.id).length);
+function draw(){const s=sec();
+ $('#nav').innerHTML=`<a href="#juegos">🎲 Juegos y orden</a>`+conFoto().map(j=>{const n=deJuego(j.id).filter(([,l])=>l.tipo!=='letras').reduce((a,[k])=>a+D.contenido[k].length,0);return`<a href="#${j.id}" class="${apag(j.id)?'off':''}">${j.icon} ${esc(j.name)}<small>${j.id==='foto'?D.fotos.length:n}</small></a>`}).join('')+`<a href="#copia">💾 Copia de seguridad</a>`;
+ $$('#nav a').forEach(a=>{if(a.hash.slice(1)===s){a.classList.add('on');a.setAttribute('aria-current','page')}});
+ s==='juegos'?juegos():s==='copia'?copia():J(s)?juego(s):(location.hash='juegos')}
+const sw=id=>`<label class="sw"><input type="checkbox" data-sw="${id}" ${apag(id)?'':'checked'}>${apag(id)?'Apagado':'Prendido'}</label>`;
+const bindSw=()=>$$('[data-sw]').forEach(c=>c.onchange=async()=>{const id=c.dataset.sw,a=D.contenido.apagados;if(!await save('apagados',c.checked?a.filter(x=>x!==id):[...a,id],c.checked?'Prendido':'Apagado'))draw()});
+function juegos(){const o=D.contenido.orden;
+ $('#m').innerHTML=`<h1>Juegos y orden</h1><p class="soft">Los cambios valen desde la próxima ronda. El orden, desde la próxima partida.</p>
+ <h2>Orden de la partida</h2><p class="soft">${o.length?'Se juegan en este orden. Cuando se termina la lista, sigue al azar.':'Ahora es al azar. Si agregás juegos acá, se juegan en ese orden y después sigue al azar.'}</p>
+ ${o.length?`<ul class="list">${o.map((id,i)=>`<li><span class="tx">${i+1}. ${J(id).icon} ${esc(J(id).name)}${apag(id)?'<small>Está apagado: se saltea</small>':''}</span><button class="ic" data-up="${i}" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="ic" data-dn="${i}" ${i<o.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="ic del" data-rm="${i}">Quitar</button></li>`).join('')}</ul>`:''}
+ <form id="fo"><label>Agregar un juego al orden<select>${D.juegos.map(j=>`<option value="${j.id}">${j.icon} ${esc(j.name)}</option>`).join('')}</select></label><div class="acts"><button class="go">Agregar</button>${o.length?'<button type="button" id="az">Volver a jugar al azar</button>':''}</div></form>
+ <h2>Todos los juegos</h2><ul class="list">${D.juegos.map(j=>`<li><span class="emo">${j.icon}</span><span class="tx"><b>${esc(j.name)}</b><small>${esc(j.rules)}${j.listo?'':' <b>Le falta contenido: no va a salir.</b>'}</small></span>${sw(j.id)}</li>`).join('')}</ul>`;
+ const mv=(i,k)=>{const a=[...o];[a[i],a[k]]=[a[k],a[i]];save('orden',a,'Orden guardado')};
+ $$('[data-up]').forEach(b=>b.onclick=()=>mv(+b.dataset.up,+b.dataset.up-1));$$('[data-dn]').forEach(b=>b.onclick=()=>mv(+b.dataset.dn,+b.dataset.dn+1));
+ $$('[data-rm]').forEach(b=>b.onclick=()=>save('orden',o.filter((_,i)=>i!==+b.dataset.rm),'Quitado del orden',true));
+ $('#fo').onsubmit=e=>{e.preventDefault();save('orden',[...o,$('#fo select').value],'Orden guardado')};if($('#az'))$('#az').onclick=()=>save('orden',[],'Vuelve a ser al azar',true);bindSw()}
+const inp=(n,l,v='',x='')=>`<label>${l}<input type="text" name="${n}" value="${esc(v)}" autocomplete="off" ${x}></label>`;
+const campos=(t,v,L)=>t==='texto'?inp('a',L.antes?esc(L.antes)+'…':'Texto',v||'','required maxlength="160"')
+ :t==='opciones'?inp('a','Pregunta',v?.[0],'required maxlength="200"')+`<div class="two">${inp('b','✅ Respuesta correcta',v?.[1],'required maxlength="70"')}${inp('c','Incorrecta',v?.[2],'required maxlength="70"')}${inp('d','Incorrecta (opcional)',v?.[3],'maxlength="70"')}${inp('e','Incorrecta (opcional)',v?.[4],'maxlength="70"')}</div>`
+ :t==='numero'?inp('a','Pregunta',v?.[0],'required maxlength="200"')+inp('b','Respuesta (un número)',v?String(v[1]).replace('.',','):'','required inputmode="decimal" style="max-width:200px"')
+ :t==='refran'?inp('a','Comienzo',v?.[0],'required maxlength="160" placeholder="Al que madruga, Dios lo..."')+`<div class="two">${inp('b','Lo que falta',v?.[1],'required maxlength="40"')}${inp('c','También vale (separado por comas)',v?.slice(2).join(', '),'')}</div>`
+ :`<div class="par">${inp('a','Emoji',v?.[0],'required maxlength="40"')}${inp('b','Qué es',v?.[1],'required maxlength="70"')}</div>`;
+const num=s=>{s=s.trim().replace(/\s/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');return s===''?NaN:Number(s)};
+const leer=(t,f)=>{const v=n=>f.elements[n].value.trim();return t==='texto'?v('a'):t==='opciones'?[v('a'),v('b'),v('c'),v('d'),v('e')].filter((x,i)=>i<3||x):t==='numero'?[v('a'),num(v('b'))]:t==='refran'?[v('a'),v('b'),...v('c').split(',').map(x=>x.trim()).filter(Boolean)]:[v('a'),v('b')]};
+const fila=(t,v,L)=>t==='texto'?`<span class="tx">${L.antes?'…':''}${esc(v)}</span>`:t==='opciones'?`<span class="tx">${esc(v[0])}<small><b class="ok">✓ ${esc(v[1])}</b> · ${v.slice(2).map(esc).join(' · ')}</small></span>`:t==='numero'?`<span class="tx">${esc(v[0])}<small><b class="ok">✓ ${String(v[1]).replace('.',',')}</b></small></span>`:t==='refran'?`<span class="tx">${esc(v[0])} <b class="ok">${esc(v[1])}</b>${v.length>2?`<small>También vale: ${v.slice(2).map(esc).join(', ')}</small>`:''}</span>`:`<span class="emo">${esc(v[0])}</span><span class="tx">${esc(v[1])}</span>`;
+function juego(id){const j=J(id);
+ $('#m').innerHTML=`<div class="acts" style="justify-content:space-between"><h1>${j.icon} ${esc(j.name)}</h1>${sw(id)}</div><p class="soft">${esc(j.rules)}</p>${j.listo?'':'<p class="warn">Le falta contenido: mientras tanto, este juego no va a salir.</p>'}${id==='foto'?'<section id="fotos"></section>':''}${deJuego(id).map(([k])=>`<section data-l="${k}"></section>`).join('')}`;
+ if(id==='foto')fotos();$$('[data-l]').forEach(s=>lista(s,s.dataset.l));bindSw()}
+function lista(S,k){const L=D.listas[k],v=D.contenido[k],t=L.tipo;
+ if(t==='letras'){S.innerHTML=`<h2>${esc(L.titulo)}</h2><form>${inp('a','Letras, todas juntas',v,'required')}<div class="acts"><button class="go">Guardar</button></div></form>`;$('form',S).onsubmit=e=>{e.preventDefault();save(k,e.target.elements.a.value,'Letras guardadas',true)};return}
+ const f=(q[k]||'').toLowerCase(),rows=v.map((x,i)=>[x,i]).filter(([x])=>!f||JSON.stringify(x).toLowerCase().includes(f)).reverse();
+ S.innerHTML=`<h2>${esc(L.titulo)} (${v.length})</h2>${L.ayuda?`<p class="soft">${esc(L.ayuda)}</p>`:''}<form class="add">${campos(t,null,L)}<div class="acts"><button class="go">Agregar</button></div></form>
+ ${v.length>8?`<p><input type="search" placeholder="Buscar" aria-label="Buscar en ${esc(L.titulo)}" value="${esc(q[k]||'')}"></p>`:''}
+ ${rows.length?`<ul class="list">${rows.map(([x,i])=>edit&&edit.k===k&&edit.i===i?`<li><form class="ed">${campos(t,x,L)}<div class="acts"><button class="go">Guardar</button><button type="button" class="no">Cancelar</button></div></form></li>`:`<li>${fila(t,x,L)}<button data-e="${i}">Editar</button><button class="del" data-d="${i}">Borrar</button></li>`).join('')}</ul>`:`<p class="soft">${f?'No hay nada con esa búsqueda.':'Todavía no cargaste nada.'}</p>`}`;
+ $('.add',S).onsubmit=async e=>{e.preventDefault();if(await save(k,[...v,leer(t,e.target)],'Agregado')){const x=$(`[data-l="${k}"] .add input`);if(x)x.focus()}};
+ const ed=$('.ed',S);if(ed){ed.onsubmit=e=>{e.preventDefault();const a=[...v];a[edit.i]=leer(t,ed);save(k,a,'Cambio guardado',true)};$('.no',ed).onclick=()=>{edit=null;lista(S,k)}}
+ $$('[data-e]',S).forEach(b=>b.onclick=()=>{edit={k,i:+b.dataset.e};lista(S,k);$('.ed input',S).focus()});
+ $$('[data-d]',S).forEach(b=>b.onclick=()=>save(k,v.filter((_,i)=>i!==+b.dataset.d),'Borrado',true));
+ const s=$('input[type=search]',S);if(s)s.oninput=()=>{q[k]=s.value;edit=null;const p=s.selectionStart;lista(S,k);const n=$('input[type=search]',S);if(n){n.focus();n.setSelectionRange(p,p)}}}
+async function achicar(file){const b=await createImageBitmap(file,{imageOrientation:'from-image'}),r=Math.min(1,1600/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=Math.round(b.width*r);c.height=Math.round(b.height*r);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(b,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)}
+function fotos(){const S=$('#fotos'),F=D.fotos;
+ S.innerHTML=`<h2>Fotos (${F.length})</h2><p class="soft">El nombre es la respuesta que hay que adivinar. ${F.length<4?`Con 4 o más se usan en el juego: ${F.length?'faltan '+(4-F.length):'todavía no hay ninguna'}.`:'Ya se usan en el juego.'}</p><label class="btn">Elegir fotos<input type="file" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label>
+ <div class="fotos">${pend.map((p,i)=>`<form class="foto" data-p="${i}" style="margin:0"><img src="${p.data}" alt="Foto nueva"><input type="text" name="a" required maxlength="60" placeholder="¿Quién o qué es?" aria-label="Nombre de la foto nueva"><div class="acts"><button class="go">Guardar</button><button type="button" class="no">Descartar</button></div></form>`).join('')}${F.map((x,i)=>`<form class="foto" data-f="${i}" style="margin:0"><img loading="lazy" src="/admin/foto?f=${encodeURIComponent(x.f)}&v=${D.rev}" alt="${esc(x.name)}"><input type="text" name="a" required maxlength="60" value="${esc(x.name)}" aria-label="Nombre de la foto"><div class="acts"><button>Cambiar nombre</button><button type="button" class="del no">Borrar</button></div></form>`).join('')}</div>`;
+ $('input[type=file]',S).onchange=async e=>{let mal=0;for(const f of e.target.files)try{pend.push({data:await achicar(f)})}catch{mal++}fotos();if(mal)toast('Hay fotos que este navegador no puede abrir. Si son .heic, pasalas a .jpg.',true);const n=$('[data-p] input');if(n)n.focus()};
+ $$('[data-p]',S).forEach(f=>{const p=pend[+f.dataset.p];f.onsubmit=async e=>{e.preventDefault();$('.go',f).disabled=true;if(await post('foto',{nombre:f.elements.a.value,data:p.data.split(',')[1]})){pend=pend.filter(x=>x!==p);const otros=Object.fromEntries($$('[data-p]',S).filter(x=>x!==f).map((x,i)=>[i,x.elements.a.value]));draw();$$('[data-p]').forEach((x,i)=>x.elements.a.value=otros[i]||'');toast('Foto guardada')}else $('.go',f).disabled=false};$('.no',f).onclick=()=>{pend=pend.filter(x=>x!==p);fotos()}});
+ $$('[data-f]',S).forEach(f=>{const x=F[+f.dataset.f];f.onsubmit=async e=>{e.preventDefault();if(await post('foto-renombrar',{archivo:x.f,nombre:f.elements.a.value})){draw();toast('Nombre cambiado')}};$('.no',f).onclick=async()=>{if(confirm(`¿Borrar la foto "${x.name}"? No se puede deshacer.`)&&await post('foto-borrar',{archivo:x.f})){draw();toast('Foto borrada')}}})}
+function copia(){$('#m').innerHTML=`<h1>Copia de seguridad</h1><p class="soft">Guarda todo el contenido, las fotos y el orden en un solo archivo. También sirve para pasar lo que cargaste de tu compu al servidor.</p>
+ <h2>Descargar</h2><p>Hacelo cada vez que cargues cosas importantes, sobre todo antes de publicar una versión nueva.</p><a class="btn" href="/admin/copia">Descargar copia</a>
+ <h2>Restaurar</h2><p>Reemplaza todas las preguntas y consignas por las del archivo. Las fotos se suman a las que ya están.</p><label class="btn">Elegir archivo<input type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
+ $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de La Escalera',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
+addEventListener('hashchange',()=>{edit=null;draw();scrollTo(0,0)});
+fetch('/admin/datos').then(r=>r.json()).then(d=>{D=d;draw()}).catch(()=>$('#m').textContent='No se pudo cargar. Recargá la página.');
+</script></body></html>

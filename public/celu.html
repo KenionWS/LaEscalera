@@ -58,7 +58,7 @@ function render(){const me=V.me,g=V.g;
  if(s===sig)return;sig=s;clearInterval(tick);clearTimeout(tick);window.scrollTo(0,0);
  if(V.paused)return m.innerHTML=mid('⏸️','Pausa','Ya seguimos.');
  if(V.phase==='lobby')return lobby();
- if(V.phase==='intro')return m.innerHTML=mid(g.icon,esc(g.name),esc(g.rules));
+ if(V.phase==='intro')return m.innerHTML=`<h1>${g.icon} ${esc(g.name)}</h1><p><b>${esc(g.rules)}</b></p><ol style="margin:0;padding-left:1.2em;display:grid;gap:10px">${g.how.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><div class="own">🪜 ${esc(g.score)}</div><p class="soft">Arranca cuando lo indiquen en la tele.</p>`;
  if(V.phase==='look')return m.innerHTML=mid('📺','¡Mirá la tele!',esc(g.rules));
  if(V.phase==='play')return play();
  if(V.phase==='judge')return m.innerHTML=mid('🧐','Revisando respuestas','Mirá la tele. ¿Alguna es la misma? ¡Discutan!');
@@ -78,7 +78,7 @@ function play(){const g=V.g,me=V.me,h=`<h1>${esc(g.prompt)}</h1>`;
  if(me.answered)return m.innerHTML=mid('✅','¡Listo!','Esperamos a los demás.');
  const start=V.end-V.total;
  if(g.input==='opciones'){m.innerHTML=h+`<div class="${g.opts.length>6?'grid':'cards'}">${g.opts.map(o=>`<button>${esc(o)}</button>`).join('')}</div>`;m.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>send(i))}
- else if(g.input==='texto'){m.innerHTML=h+'<form style="display:grid;gap:14px"><input maxlength="40" autocomplete="off" style="font-size:28px" aria-label="Tu respuesta"><button class="go">Enviar</button></form>';m.querySelector('form').onsubmit=e=>{e.preventDefault();const x=m.querySelector('input').value.trim();x?send(x):err('Escribí algo')}}
+ else if(g.input==='texto'){m.innerHTML=h+'<form style="display:grid;gap:14px"><input maxlength="'+(g.max||40)+'" autocomplete="off" style="font-size:'+(g.max?22:28)+'px" aria-label="Tu respuesta"><button class="go">Enviar</button></form>';m.querySelector('form').onsubmit=e=>{e.preventDefault();const x=m.querySelector('input').value.trim();x?send(x):err('Escribí algo')}}
  else if(g.input==='numero'){m.innerHTML=h+'<form style="display:grid;gap:14px"><input class="num" inputmode="decimal" autocomplete="off" maxlength="9" aria-label="Tu respuesta"><button class="go">Enviar</button></form>';
   m.querySelector('form').onsubmit=e=>{e.preventDefault();let x=m.querySelector('input').value.trim().replace(/\s/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.');if(x===''||isNaN(x))return err('Escribí un número');send(+x)}}
  else if(g.input==='reloj'){m.innerHTML=h+'<button class="huge">¡YA!</button>';m.querySelector('button').onpointerdown=()=>send(Date.now()-start)}

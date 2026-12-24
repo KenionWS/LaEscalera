@@ -1,20 +1,22 @@
 // La Escalera: juego de fin de año. Correr con: node server.js
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
-const C = require('./contenido'), qr = require('./qr');
+const qr = require('./qr');
 const PORT = +process.env.PORT || process.env.PORT || 3000;
 // Dos modos. LOCAL=1: en la notebook, confía en esa máquina. Si no: online, exige CLAVE para la tele y código de sala para los celus.
 const LOCAL = process.env.LOCAL === '1', CLAVE = process.env.CLAVE || '';
 if (!LOCAL && CLAVE.length < 8) { console.error('\n  Falta la variable CLAVE (8 caracteres o más) para la pantalla de la tele.\n  Para jugar en esta computadora usá Jugar.bat.\n'); process.exit(1); }
 const hash = s => crypto.createHash('sha256').update('escalera:' + s).digest();
 const COOKIE = hash(CLAVE + ':tele').toString('hex');
-const SAVE = process.env.GUARDAR || path.join(__dirname, 'partida.json');
+const SAVE = process.env.GUARDAR || path.join(process.env.DATOS || path.join(__dirname, 'datos'), 'partida.json');
 let sala = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[crypto.randomInt(24)]).join('');
 const SPEED = +process.env.SPEED || 1; // solo para simulaciones
 const TOP = 8, FLOORS = [0, 3, 6];
 const HOT = 10, LAST = 24; // desde la ronda HOT se sube 1 extra; después de la LAST gana quien esté más arriba
 const ORDER = (process.env.ORDER || '').split(',').filter(Boolean); // solo para pruebas
 let queue = [];
-const FOTOS = path.join(__dirname, 'fotos');
+// DATOS: carpeta con lo que se carga en /admin. En un hosting conviene que quede fuera de la carpeta del código.
+const DATOS = process.env.DATOS || path.join(__dirname, 'datos');
+const db = require('./datos')(require('./contenido'), DATOS, path.join(__dirname, 'fotos')), C = db.C;
 
 // ---------- utilidades ----------
 const rnd = n => Math.floor(Math.random() * n);
@@ -89,9 +91,7 @@ const near = (A, target) => rank(new Map([...A].map(([id, v]) => [id, Math.abs(v
 function options(okText, others) { const o = shuffle([okText, ...others]); return { o, ok: o.indexOf(okText) }; }
 
 // ---------- fotos ----------
-function photos() {
-  try { return fs.readdirSync(FOTOS).filter(f => /\.(jpe?g|png|webp)$/i.test(f)).map(f => ({ f, name: path.parse(f).name })); } catch { return []; }
-}
+const photos = db.fotos;
 let photoFile = null;
 
 // ---------- juegos ----------
@@ -149,7 +149,7 @@ const G = {
   foto: { icon: '📷', name: 'Foto que se aclara', rules: 'La imagen arranca borrosa. Una sola respuesta: el primero que acierta sube 2.', make() {
     const ph = photos(); let ok, others, tv;
     if (ph.length >= 4) {
-      const f = draw('fotos', ph); photoFile = f.f; ok = f.name;
+      const f = draw('fotos', ph); photoFile = f.full; ok = f.name;
       others = shuffle(ph.filter(x => x.name !== ok)).slice(0, 3).map(x => x.name); tv = { kind: 'photo', src: '/foto?' + (key + 1) };
     } else {
       const f = draw('dibujos', C.dibujos); ok = f[1];
@@ -168,6 +168,41 @@ const G = {
     const { o, ok } = options(q[1], q.slice(2));
     return { prompt: q[0], input: 'opciones', opts: o, ms: 35000, solve: A => ({ d: right(A, ok), big: o[ok] }) };
   } },
+  tutti: { icon: '🍉', name: 'Tutti frutti', rules: 'Una categoría y una letra.', make() {
+    const cat = draw('tuttiC', C.tuttiCategorias), letter = draw('tuttiL', [...C.tuttiLetras]);
+    return { prompt: `${cat} con ${letter}`, input: 'texto', ms: 60000, valid: t => plain(t).startsWith(plain(letter)) || plain(t.split(' ').at(-1)).startsWith(plain(letter)), tip: `Tachamos solas las que no empiezan con ${letter}`, solve(A) {
+      const c = counts(A), solos = [...A.values()].filter(v => c[v] === 1).length;
+      return { d: Object.fromEntries([...A].map(([id, v]) => [id, c[v] === 1 ? 2 : 1])), big: !A.size ? 'No quedó ninguna' : solos === 1 ? 'Una sola sin repetir' : `${solos} sin repetir` };
+    } };
+  } },
+  refranes: { icon: '📜', name: 'Refranes', rules: 'Completá el refrán.', make() {
+    const [prompt, ...ok] = draw('refranes', C.refranes), good = ok.map(plain);
+    return { prompt, input: 'texto', ms: 60000, valid: t => good.includes(plain(t)), tip: `Va: “${ok[0]}”. ¿Alguna tachada está bien igual?`,
+      solve: A => ({ d: Object.fromEntries([...A.keys()].map(id => [id, 1])), big: ok[0], note: A.size ? '' : 'Nadie lo sabía' }) };
+  } },
+  quien: { icon: '🕵️', name: '¿Quién lo escribió?', rules: 'Todos escriben. Después, a adivinar de quién es.', make() {
+    const cue = draw('quien', C.quien);
+    return { prompt: cue, input: 'texto', maxLen: 80, noJudge: true, ms: 90000, after(g, A) {
+      const list = shuffle([...A]).slice(0, 2); // se leen hasta 2 respuestas por ronda
+      if (!list.length) return showReveal(g, { big: 'Nadie escribió nada' }, [], ladder);
+      const ask = () => {
+        const [aid, text] = list.shift() || [], a = byId(aid);
+        if (!a) return list.length ? ask() : ladder();
+        const ps = [...players], ok = ps.indexOf(a), votes = new Map();
+        const q = { icon: g.icon, name: g.name, rules: g.rules, skipIds: [], author: aid, input: 'opciones', opts: ps.map(p => `${p.av} ${p.name}`), prompt: `${cue}: “${text}”. ¿De quién es?`, solve(V) {
+          const others = new Map([...V].filter(([id]) => id !== aid)), fooled = [...others.values()].filter(v => v !== ok).length, win = others.size > 0 && fooled > others.size / 2;
+          return { d: { ...right(others, ok, 0), [aid]: win ? 2 : 0 }, big: `${a.av} ${a.name}`, note: win ? 'Despistó a la mayoría y sube 2' : 'Lo descubrieron' };
+        } };
+        setPhase('play', 45000, () => solveRound(q, votes, ask), { g: q, A: votes, reveal: null, manual: true });
+      };
+      ask();
+    } };
+  } },
+  emojis: { icon: '😎', name: 'Emojis', rules: '¿Qué película o canción es?', make() {
+    const p4 = C.emojisPeliculas.length >= 4, peli = p4 && (C.emojisCanciones.length < 4 || Math.random() < .5), all = peli ? C.emojisPeliculas : C.emojisCanciones, q = draw(peli ? 'emoP' : 'emoC', all);
+    const { o, ok } = options(q[1], shuffle(all.filter(x => x !== q)).slice(0, 3).map(x => x[1]));
+    return { prompt: peli ? '¿Qué película es?' : '¿Qué canción es?', input: 'opciones', opts: o, ms: 40000, tv: { kind: 'big', text: q[0] }, solve: A => ({ d: right(A, ok), big: `${q[0]} ${o[ok]}` }) };
+  } },
   numero: { icon: '🎯', name: 'El más cercano', rules: 'La respuesta es un número. Gana quien queda más cerca.', make() {
     const [prompt, n] = number();
     return { prompt, input: 'numero', ms: 45000, solve: A => ({ d: near(A, n), big: fmt(n) }), label: fmt };
@@ -178,17 +213,35 @@ function number() {
   if (!fam.length) return draw('numeros', C.numeros);
   const q = pick(fam); used.add(q[0]); return q;
 }
+// Explicación que se lee antes de cada juego: pasos y qué se gana o se pierde.
+const CERCA = 'El más cercano sube 2. El resto de la mejor mitad sube 1. El último baja 1.';
+const HOW = {
+  ojo: [['Durante 6 segundos la tele muestra un montón de dibujitos iguales.', 'Cuando desaparecen, cada uno escribe en el celu cuántos cree que había.'], CERCA],
+  reloj: [['La tele dice una cantidad de segundos, por ejemplo 12.', 'Contá en silencio, sin mirar ningún reloj.', 'Cuando creas que ya pasaron, tocá el botón. Una sola vez.'], CERCA],
+  telepatia: [['Aparece una consigna, por ejemplo "un gusto de helado".', 'Escribí lo que creas que van a poner los demás, no lo que más te guste a vos.', 'Al final vemos todas las respuestas y juntamos las que son iguales.'], 'La respuesta más repetida sube 1. Si nadie puso lo mismo que vos, bajás 1.'],
+  oveja: [['Aparece una consigna, por ejemplo "un planeta".', 'Escribí una respuesta correcta que creas que no va a poner nadie más.', 'Al final vemos todas y anulamos las que no valen.'], 'Si nadie más la puso, subís 1, o 2 si hubo tres únicas o menos. Si se repite, bajás 1.'],
+  probable: [['Aparece una situación, por ejemplo "¿quién es más probable que llegue tarde?".', 'Votá en el celu a la persona que creas que va a votar la mayoría.', 'También te podés votar a vos.'], 'Si votaste a la persona más votada, subís 1. Si nadie votó lo mismo que vos, bajás 1.'],
+  mentiroso: [['Alguien de la familia escribió dos verdades y una mentira.', 'Leemos las tres frases en voz alta.', 'Votá en el celu cuál es la mentira. El protagonista no vota ni da pistas.'], 'Si la encontrás, subís 1. Si te equivocás, no bajás. Si engaña a más de la mitad, el protagonista sube 2.'],
+  memoria: [['La tele muestra una mesa con 12 cosas durante 10 segundos.', 'Después aparece de nuevo, mezclada y con una cosa menos.', 'Elegí en el celu qué falta.'], 'Si acertás, subís 1. Si no, bajás 1.'],
+  foto: [['La tele muestra una imagen muy borrosa, que se va aclarando.', 'Elegí en el celu qué es o quién es.', 'Tenés una sola respuesta: ¿arriesgás o esperás?'], 'El primero que acierta sube 2. Los demás que aciertan suben 1. Si te equivocás, bajás 1.'],
+  pregunta: [['Aparece una pregunta con cuatro opciones.', 'Elegí una en el celu. No hay apuro: no importa quién contesta primero.'], 'Si acertás, subís 1. Si no, bajás 1.'],
+  tutti: [['La tele muestra una categoría y una letra, por ejemplo "una comida con M".', 'Escribí una respuesta que empiece con esa letra.', 'Al final las vemos todas y decidimos cuáles valen.'], 'Si vale y nadie la repitió, subís 2. Si vale pero está repetida, subís 1. Si no vale, bajás 1.'],
+  refranes: [['Aparece el comienzo de un refrán.', 'Escribí en el celu la palabra que falta.'], 'Si acertás, subís 1. Si no, bajás 1.'],
+  quien: [['Cada uno contesta en su celu una consigna, por ejemplo "mi peor papelón". ¡Que no te vean!', 'Leemos dos respuestas en voz alta, de a una, sin decir de quién son.', 'Votá quién la escribió. Si es la tuya, votá a cualquiera para disimular.'], 'Cada vez que acertás, subís 1. Si te equivocás, no bajás. Quien despista a la mayoría sube 2.'],
+  emojis: [['La tele muestra unos emojis que representan una película o una canción.', 'Elegí en el celu cuál es.'], 'Si acertás, subís 1. Si no, bajás 1.'],
+  numero: [['Aparece una pregunta que se responde con un número.', 'Escribí el que te parezca. No hace falta acertar justo.'], CERCA],
+};
 const FINAL = { icon: '👑', name: 'La final', rules: 'Quien llegó arriba juega contra toda la familia.' };
 // Duelos: winner(A) devuelve el id que gana un comodín
 const low = A => { let b = null; for (const [id, v] of A) if (v >= 0 && (b === null || v < A.get(b))) b = id; return b; };
 const DUELS = [
-  { icon: '🟢', name: 'Duelo: ¡Verde!', rules: 'Cuando tu celu se ponga verde, tocá. Si te adelantás, perdés. Gana un comodín.', make() {
+  { icon: '🟢', name: 'Duelo: ¡Verde!', rules: 'Gana el más rápido.', how: ['Tu celu va a mostrar un botón rojo. No lo toques.', 'En cualquier momento se pone verde: ahí tocalo lo más rápido que puedas.', 'Si tocás antes, quedás afuera del duelo.'], score: 'El más rápido gana un comodín. Nadie sube ni baja.', make() {
     const wait = 2500 + rnd(4500);
     return { prompt: 'Esperá el verde...', input: 'verde', auto: true, wait, ms: wait + 7000, hideTimer: true, tv: { kind: 'big', text: 'Ojos en el celu' }, winner: low, label: v => v < 0 ? 'Se adelantó' : secs(v) };
   } },
-  { icon: '👆', name: 'Duelo: Dedos locos', rules: 'Tocá el botón todas las veces que puedas en 10 segundos. Gana un comodín.', make: () => (
+  { icon: '👆', name: 'Duelo: Dedos locos', rules: 'Gana el que más toca.', how: ['Va a aparecer un botón grande en el celu.', 'Tocalo todas las veces que puedas durante 10 segundos.', 'Arranca enseguida: ¡dedos listos!'], score: 'El que más toca gana un comodín. Nadie sube ni baja.', make: () => (
     { prompt: '¡Tocá, tocá, tocá!', input: 'toques', auto: true, ms: 14000, tv: { kind: 'big', text: '¡Tocá, tocá, tocá!' }, winner: A => low(new Map([...A].map(([id, v]) => [id, 1000 - v]))), label: v => `${v} toques` }) },
-  { icon: '🔢', name: 'Duelo: El más bajo', rules: 'Elegí un número. Gana el más bajo que no haya elegido nadie más.', make: () => (
+  { icon: '🔢', name: 'Duelo: El más bajo', rules: 'Gana el número más bajo sin repetir.', how: ['Elegí en secreto un número del 1 al 10.', 'Si otra persona elige el mismo, no cuenta para ninguno de los dos.', 'De los que quedan, gana el más bajo.'], score: 'El ganador se lleva un comodín. Nadie sube ni baja.', make: () => (
     { prompt: 'Elegí el número más bajo que nadie más elija', input: 'opciones', opts: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(String), ms: 30000,
       winner: A => { const c = counts(A); return low(new Map([...A].filter(([, v]) => c[v] === 1))); } }) },
 ];
@@ -200,36 +253,45 @@ function newGame() {
   for (const p of players) Object.assign(p, { pos: 0, cards: [pick(['banana', 'cambiazo']), pick(['doble', 'escudo', 'espejo'])], played: false, attacked: false, doble: false });
   S = { phase: 'lobby', round: 0 };
 }
+// Un juego se puede jugar si está prendido y tiene contenido suficiente.
+const CONTENIDO = {
+  telepatia: () => C.telepatia.length, oveja: () => C.oveja.length, probable: () => C.probable.length, quien: () => C.quien.length, refranes: () => C.refranes.length,
+  tutti: () => C.tuttiCategorias.length && C.tuttiLetras.length, emojis: () => C.emojisPeliculas.length >= 4 || C.emojisCanciones.length >= 4,
+  memoria: () => C.mesa.length >= 15, foto: () => photos().length >= 4 || C.dibujos.length >= 4,
+};
+const listo = t => !CONTENIDO[t] || !!CONTENIDO[t]();
+const jugable = t => !C.apagados.includes(t) && listo(t) && (!G[t].can || G[t].can());
 function nextType() {
-  while (queue.length) { const t = queue.shift(); if (!G[t].can || G[t].can()) return t; }
-  if (!last) return 'telepatia';
+  while (queue.length) { const t = queue.shift(); if (jugable(t)) return t; }
+  if (!last && jugable('telepatia')) return 'telepatia';
   for (let tries = 0; tries < 2; tries++) {
-    const i = bag.findIndex(t => t !== last && (!G[t].can || G[t].can()));
+    const i = bag.findIndex(t => t !== last && jugable(t));
     if (i >= 0) return bag.splice(i, 1)[0];
-    bag = shuffle(['ojo', 'reloj', 'telepatia', 'oveja', 'probable', 'mentiroso', 'mentiroso', 'memoria', 'foto', 'pregunta', 'pregunta', 'numero']);
+    bag = shuffle(['ojo', 'reloj', 'telepatia', 'oveja', 'probable', 'mentiroso', 'mentiroso', 'memoria', 'foto', 'pregunta', 'pregunta', 'numero', 'tutti', 'refranes', 'quien', 'emojis']);
   }
-  return 'pregunta';
+  return Object.keys(G).find(jugable) || 'pregunta';
 }
 function nextRound() {
   if (S.round >= LAST) return end();
   const t = nextType(); last = t;
   for (const p of players) { p.played = false; p.attacked = false; }
   S.round++;
-  play(G[t], G[t].make(), solveRound);
+  const game = G[t].make();
+  play({ ...G[t], how: HOW[t][0], score: HOW[t][1] + ' Quien no responde baja 1.' + (S.round >= HOT ? ' ¡Y ahora se sube 1 extra!' : '') }, game, game.after || solveRound);
 }
 function play(meta, game, done, skipIds = []) {
   const A = new Map();
   if (game.skip) skipIds = [game.skip];
-  const g = { icon: meta.icon, name: meta.name, rules: meta.rules, ...game, skipIds };
-  const start = () => setPhase('play', game.ms, () => game.input === 'texto' ? judge(g, A, done) : done(g, A), { manual: !game.auto }); // manual: cierra quien maneja
-  setPhase('intro', 7000, () => game.look ? setPhase('look', game.look, start) : start(), { g, A, reveal: null });
+  const g = { icon: meta.icon, name: meta.name, rules: meta.rules, how: meta.how, score: meta.score, ...game, skipIds };
+  const start = () => setPhase('play', game.ms, () => game.input === 'texto' && !game.noJudge ? judge(g, A, done) : done(g, A), { manual: !game.auto }); // manual: cierra quien maneja
+  setPhase('intro', 0, () => game.look ? setPhase('look', game.look, start) : start(), { g, A, reveal: null });
 }
 // Respuestas escritas: se agrupan solas y desde la tele se junta o anula lo que haga falta.
 function regroup(g) {
   g.groups = [];
   for (const [id, t] of g.raw) {
     const k = plain(t), same = g.groups.find(x => x.k === k);
-    if (same) same.ids.push(id); else g.groups.push({ id: g.groups.length, k, text: t, ids: [id], ok: true });
+    if (same) same.ids.push(id); else g.groups.push({ id: g.groups.length, k, text: t, ids: [id], ok: !g.valid || !!g.valid(t) });
   }
 }
 function judge(g, A, done) {
@@ -239,11 +301,11 @@ function judge(g, A, done) {
     for (const x of g.groups) if (x.ok) for (const id of x.ids) A.set(id, x.id);
     done(g, A);
   };
-  if (g.groups.length < 2) return finish();
+  if (g.groups.length < (g.valid ? 1 : 2)) return finish();
   setPhase('judge', 0, finish);
 }
 const label = (g, v, id) => g.raw ? (g.raw.has(id) ? g.raw.get(id) + (v === undefined ? ' (no vale)' : '') : 'No respondió') : v === undefined ? 'No respondió' : g.label ? g.label(v) : g.opts ? g.opts[v] : String(v);
-function solveRound(g, A) {
+function solveRound(g, A, next = ladder) {
   const r = g.solve(A, g), rows = [];
   for (const p of players) {
     const skipped = g.skipIds.includes(p.id);
@@ -251,10 +313,10 @@ function solveRound(g, A) {
     if (d > 0 && S.round >= HOT) d++;
     if (p.doble) d *= 2;
     const got = move(p, d);
-    rows.push({ id: p.id, text: skipped ? 'Protagonista' : label(g, A.get(p.id), p.id), d: got, safe: d < 0 && got === 0, doble: p.doble });
+    rows.push({ id: p.id, text: skipped ? 'Protagonista' : g.author === p.id ? 'Lo escribió' : label(g, A.get(p.id), p.id), d: got, safe: d < 0 && got === 0, doble: p.doble });
     p.doble = false;
   }
-  showReveal(g, r, rows, ladder);
+  showReveal(g, r, rows, next);
 }
 function showReveal(g, r, rows, next) {
   rows.sort((a, b) => b.d - a.d || (b.win ? 1 : 0) - (a.win ? 1 : 0));
@@ -311,16 +373,17 @@ function duel() {
 function final(fin) {
   const [prompt, n] = number(), names = lista(fin.map(p => p.name));
   const g = { prompt, input: 'numero', ms: 50000, label: fmt, finalists: fin.map(p => p.id) };
-  play({ ...FINAL, rules: `${names} contra toda la familia. Para ganar hay que quedar más cerca que la mitad de los demás.` }, g, (g, A) => {
+  play({ ...FINAL, rules: `${names} contra toda la familia.`, how: ['Todos responden la misma pregunta, que es un número.', 'Para ganar, quien llegó arriba tiene que quedar más cerca que la mitad de la familia.', ...(fin.length > 1 ? ['Como son varios finalistas, gana el que quede más cerca de todos ellos.'] : [])], score: 'Si gana, se termina el juego. Si pierde, baja 2 y seguimos.' }, g, (g, A) => {
     const err = p => Math.abs(A.get(p.id) - n), inA = players.filter(p => A.has(p.id));
     const fam = inA.filter(p => !fin.includes(p)).map(err).sort((a, b) => a - b);
     const med = fam.length ? (fam[(fam.length - 1) >> 1] + fam[fam.length >> 1]) / 2 : Infinity;
-    const champ = fin.filter(p => A.has(p.id) && players.includes(p) && err(p) <= med).sort((a, b) => err(a) - err(b))[0];
+    const beat = fin.filter(p => A.has(p.id) && players.includes(p) && err(p) <= med), best = Math.min(...beat.map(err));
+    const champs = beat.filter(p => err(p) === best); // empate exacto: ganan los dos
     const rows = players.map(p => {
-      const d = fin.includes(p) && p !== champ ? -2 : 0; if (d) p.pos = TOP - 2;
-      return { id: p.id, text: label(g, A.get(p.id)), d, win: p === champ };
+      const d = fin.includes(p) && !champs.includes(p) ? -2 : 0; if (d) p.pos = TOP - 2;
+      return { id: p.id, text: label(g, A.get(p.id)), d, win: champs.includes(p) };
     });
-    showReveal(g, { big: fmt(n), note: champ ? `¡${champ.name} le ganó a la familia!` : `La familia resistió: ${names} ${fin.length > 1 ? 'bajan' : 'baja'} 2` }, rows, champ ? () => end([champ]) : ladder);
+    showReveal(g, { big: fmt(n), note: champs.length ? `¡${lista(champs.map(p => p.name))} ${champs.length > 1 ? 'le ganaron' : 'le ganó'} a la familia!` : `La familia resistió: ${names} ${fin.length > 1 ? 'bajan' : 'baja'} 2` }, rows, champs.length ? () => end(champs) : ladder);
   });
 }
 function end(champs) {
@@ -343,9 +406,11 @@ function view(p) {
     events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs };
   if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
     v.g = { icon: g.icon, name: g.name, rules: g.rules, skipIds: g.skipIds, finalists: g.finalists };
-    if (S.phase !== 'intro') Object.assign(v.g, { input: g.input, hideTimer: g.hideTimer });
+    if (S.phase === 'intro') Object.assign(v.g, { how: g.how, score: g.score });
+    else Object.assign(v.g, { input: g.input, hideTimer: g.hideTimer });
+    if (S.phase === 'judge') v.g.tip = g.tip;
     if (S.phase === 'judge') v.groups = g.groups.map(x => ({ id: x.id, text: x.text, n: x.ids.length, ok: x.ok }));
-    if (['play', 'judge', 'reveal'].includes(S.phase)) Object.assign(v.g, { prompt: g.prompt, opts: g.opts, wait: g.wait });
+    if (['play', 'judge', 'reveal'].includes(S.phase)) Object.assign(v.g, { prompt: g.prompt, opts: g.opts, wait: g.wait, max: g.maxLen });
     if (tv && S.phase === 'look') v.g.tv = g.tvLook || g.tv;
     if (tv && S.phase === 'play' && g.tv?.kind !== 'dots') v.g.tv = g.tv;
   }
@@ -420,7 +485,7 @@ function answer(p, b) {
   const g = S.g;
   if (S.phase !== 'play' || b.key !== key || paused !== null || S.A.has(p.id) || g.skipIds.includes(p.id)) return;
   let v = b.v;
-  if (g.input === 'texto') { v = clean(v, 40); if (!v) return { error: 'Escribí algo' }; S.A.set(p.id, v); push(); return checkAll(); }
+  if (g.input === 'texto') { v = clean(v, g.maxLen || 40); if (!v) return { error: 'Escribí algo' }; S.A.set(p.id, v); push(); return checkAll(); }
   if (typeof v !== 'number' || !Number.isFinite(v)) return { error: 'Escribí un número' };
   if (g.input === 'opciones' && !(Number.isInteger(v) && v >= 0 && v < g.opts.length)) return { error: 'Opción inválida' };
   if (g.input === 'toques') v = Math.max(0, Math.min(200, Math.round(v)));
@@ -452,8 +517,25 @@ function hostAct(b) {
 }
 
 // ---------- servidor ----------
+const mime = f => /png$/i.test(f) ? 'image/png' : /webp$/i.test(f) ? 'image/webp' : 'image/jpeg';
 const file = (res, f, type) => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }); fs.createReadStream(f).on('error', () => res.end()).pipe(res); };
-const login = (res, msg) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>La Escalera</title><body style="background:#0c2b29;color:#fff4dc;font:24px 'Trebuchet MS',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="/tv" style="display:grid;gap:14px;width:min(90vw,380px)"><h1 style="margin:0">Pantalla de la tele</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#ffc83d">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
+// ---------- admin ----------
+const JUEGOS = Object.keys(G);
+const ADMIN = {
+  guardar: b => { if (b.rev !== db.rev) throw new Error('El contenido cambió en otra pestaña. Recargá la página.'); db.guardar(b.lista, b.items, JUEGOS); },
+  foto: b => db.fotoNueva(b.nombre, b.data),
+  'foto-renombrar': b => db.fotoRenombrar(b.archivo, b.nombre),
+  'foto-borrar': b => db.fotoBorrar(b.archivo),
+  restaurar: b => db.restaurar(b, JUEGOS),
+};
+const adminView = () => ({ rev: db.rev, listas: db.LISTAS, contenido: C, fotos: db.fotos().map(x => ({ f: x.f, name: x.name })), juegos: JUEGOS.map(id => ({ id, icon: G[id].icon, name: G[id].name, rules: G[id].rules, listo: listo(id) })) });
+function adminPost(accion, b) {
+  if (!Object.hasOwn(ADMIN, accion)) return { error: 'Acción desconocida' };
+  try { ADMIN[accion](b); } catch (e) { if (e.code) { console.error(e); return { error: 'No se pudo guardar en el servidor' }; } return { error: e.message }; }
+  for (const k in decks) if (k !== 'duelos') delete decks[k]; // que lo nuevo entre ya en la próxima ronda
+  return adminView();
+}
+const login = (res, msg, to = '/tv') => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>La Escalera</title><body style="background:#0c2b29;color:#fff4dc;font:24px 'Trebuchet MS',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="${to}" style="display:grid;gap:14px;width:min(90vw,380px)"><h1 style="margin:0">${to === '/tv' ? 'Pantalla de la tele' : 'Administrar'}</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#ffc83d">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), tele = LOCAL ? /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || '') : (req.headers.cookie || '').split(/; */).includes('tele=' + COOKIE);
   res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
@@ -461,7 +543,17 @@ const server = http.createServer((req, res) => {
     if (u.pathname === '/') return file(res, path.join(__dirname, 'public/celu.html'), 'text/html; charset=utf-8');
     if (u.pathname === '/tv' && !LOCAL && !tele) return login(res, '');
     if (u.pathname === '/tv') return file(res, path.join(__dirname, 'public/tv.html'), 'text/html; charset=utf-8');
-    if (u.pathname === '/foto' && photoFile && (LOCAL || tele)) return file(res, path.join(FOTOS, photoFile), /png$/i.test(photoFile) ? 'image/png' : /webp$/i.test(photoFile) ? 'image/webp' : 'image/jpeg');
+    if (u.pathname.startsWith('/admin')) {
+      if (!tele && LOCAL) { res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('El admin se abre desde la computadora donde corre el juego.'); }
+      if (!tele) return u.pathname === '/admin' ? login(res, '', '/admin') : (res.writeHead(403), res.end());
+      if (u.pathname === '/admin') return file(res, path.join(__dirname, 'public/admin.html'), 'text/html; charset=utf-8');
+      const json = (o, h = {}) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h }); res.end(JSON.stringify(o)); };
+      if (u.pathname === '/admin/datos') return json(adminView());
+      if (u.pathname === '/admin/copia') return json(db.copia(), { 'Content-Disposition': `attachment; filename="escalera-copia-${new Date().toISOString().slice(0, 10)}.json"` });
+      const x = u.pathname === '/admin/foto' && db.fotos().find(y => y.f === u.searchParams.get('f'));
+      if (x) return file(res, x.full, mime(x.f));
+    }
+    if (u.pathname === '/foto' && photoFile && (LOCAL || tele)) return file(res, photoFile, mime(photoFile));
     if (u.pathname === '/qr') { try { const s = qr(clean(u.searchParams.get('t'), 78)); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(s); } catch { res.writeHead(400); return res.end(); } }
     if (u.pathname === '/events' || u.pathname === '/state') {
       const tk = u.searchParams.get('token'), p = tk && players.find(q => q.token === tk);
@@ -480,19 +572,23 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); return res.end();
   }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-  let body = '';
-  req.on('data', d => { body += d; if (body.length > 5000) req.destroy(); });
+  if (req.headers['sec-fetch-site'] === 'cross-site') { res.writeHead(403); return res.end(); }
+  const admin = u.pathname.startsWith('/admin/');
+  if (admin && !tele) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Volvé a entrar con la clave' })); }
+  const max = !admin ? 5000 : u.pathname === '/admin/restaurar' ? 150e6 : 12e6, chunks = []; let size = 0;
+  req.on('data', d => { size += d.length; if (size > max) return req.destroy(); chunks.push(d); });
   req.on('end', () => {
-    let out;
-    if (u.pathname === '/tv') {
-      if (LOCAL || tooMany()) return login(res, 'Esperá un minuto y probá de nuevo.');
-      if (!crypto.timingSafeEqual(hash(new URLSearchParams(body).get('clave') || ''), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.'); }
+    let out; const body = Buffer.concat(chunks).toString('utf8');
+    if (u.pathname === '/tv' || u.pathname === '/admin') {
+      if (LOCAL || tooMany()) return login(res, 'Esperá un minuto y probá de nuevo.', u.pathname);
+      if (!crypto.timingSafeEqual(hash(new URLSearchParams(body).get('clave') || ''), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.', u.pathname); }
       const https = String(req.headers['x-forwarded-proto'] || '').startsWith('https') || req.socket.encrypted;
-      res.writeHead(303, { Location: '/tv', 'Set-Cookie': `tele=${COOKIE}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${https ? '; Secure' : ''}` }); return res.end();
+      res.writeHead(303, { Location: u.pathname, 'Set-Cookie': `tele=${COOKIE}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${https ? '; Secure' : ''}` }); return res.end();
     }
     try {
       const b = JSON.parse(body), p = b.token && players.find(q => q.token === b.token);
-      if (u.pathname === '/join') out = join(b);
+      if (admin) out = adminPost(u.pathname.slice(7), b);
+      else if (u.pathname === '/join') out = join(b);
       else if (u.pathname === '/host') out = tele ? hostAct(b) : { error: 'El juego se maneja desde la tele' };
       else if (!p) out = { error: 'Volvé a entrar', kicked: true };
       else if (u.pathname === '/answer') out = answer(p, b);

@@ -11,30 +11,18 @@ Juego de fin de año: la tele muestra los desafíos y cada uno juega desde su ce
 Hacen falta 2 jugadores como mínimo. Para probar sin celus, abrí
 `http://localhost:3000` en una ventana normal y en otra de incógnito.
 
-## Cargar preguntas y consignas
+## Cargar preguntas, consignas y fotos
 
-Todo está en `contenido.js`. Después de guardar, cerrá y volvé a abrir el juego.
+Con el juego abierto, entrá a `/admin` (en la compu, `http://localhost:3000/admin`).
+Ahí se agrega, edita y borra todo, se prenden o apagan juegos y se define el orden.
 
-| Sección | Qué se carga |
-| --- | --- |
-| `orden` | El orden de los juegos. Vacío es al azar. |
-| `preguntasFamilia` | Pregunta y 4 opciones. La correcta va primera. |
-| `numerosFamilia` | Pregunta y un número. |
-| `preguntas`, `numeros` | Lo mismo, pero de cultura general. |
-| `telepatia`, `oveja` | Solo la consigna: cada uno escribe su respuesta. |
-| `probable` | Cómo sigue "¿Quién es más probable que...?" |
-| `dibujos`, `mesa` | Emojis de "Foto que se aclara" y "Memoria". |
-
-Las fotos van en `fotos/`, en .jpg o .png. El nombre del archivo es la respuesta.
-Se usan cuando hay 4 o más.
-
-El mentiroso no se carga: cada uno escribe sus frases al entrar.
-A ojo y Reloj mental se generan solos.
+- Se guarda en la carpeta `datos/`, que **no se sube a GitHub**.
+- `contenido.js` es solo el contenido inicial. Deja de usarse cuando se guarda algo en el admin.
+- En "Copia de seguridad" se descarga todo en un archivo, y se restaura en otro lado.
 
 ## Online
 
 - Comando de inicio: `npm start`
-- Variable de entorno obligatoria: `CLAVE` (8 caracteres o más). No la subas al repositorio.
-- Tele: `https://tu-subdominio/tv`
-
-Si el repositorio es público, también lo son las preguntas y las fotos de la familia.
+- `CLAVE` (obligatoria, 8 caracteres o más): abre la tele y el admin. No la subas al repositorio.
+- `DATOS` (recomendada): ruta de una carpeta fuera del código, para que un deploy no borre lo cargado.
+- Tele: `https://tu-subdominio/tv`. Admin: `https://tu-subdominio/admin`.

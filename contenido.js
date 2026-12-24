@@ -1,14 +1,16 @@
 // ============================================================
-//  ACÁ SE EDITAN LAS PREGUNTAS Y CONSIGNAS
-//  Cuidado con las comillas y las comas. Después de cambiar algo,
-//  cerrá el juego y volvelo a abrir.
+//  CONTENIDO INICIAL
+//  Lo normal es cargar todo desde /admin. Apenas se guarda algo ahí,
+//  manda lo del admin (carpeta "datos") y este archivo ya no se usa.
+//  No pongas acá cosas de la familia: este archivo va a GitHub.
 // ============================================================
 module.exports = {
 
   // ORDEN DE LOS JUEGOS. Vacío = al azar (el primero siempre es Telepatía).
   // Si ponés una lista, se juega en ese orden y, cuando se termina, sigue al azar.
   // Se pueden repetir. Los nombres posibles son:
-  //   'telepatia', 'oveja', 'probable', 'mentiroso', 'ojo', 'reloj', 'memoria', 'foto', 'pregunta', 'numero'
+  //   'telepatia', 'oveja', 'probable', 'mentiroso', 'ojo', 'reloj', 'memoria', 'foto', 'pregunta', 'numero',
+  //   'tutti', 'refranes', 'quien', 'emojis'
   // Ejemplo: orden: ['telepatia', 'pregunta', 'ojo', 'mentiroso', 'pregunta', 'foto'],
   orden: [],
 
@@ -85,11 +87,9 @@ module.exports = {
     'Lo primero que salvarías de un incendio',
     'Un deseo para el año que viene, en una palabra',
     'Un cantante argentino',
-    'Un jugador de fútbol argentino',
+    'Un jugador de tenis argentino',
     'Algo que siempre se pierde en casa',
-    'Un animal de la selva',
-    'Una bebida para brindar',
-    'Algo que se dice siempre en esta familia',
+    'Un animal de agua',
   ],
 
   // Oveja negra: cada uno ESCRIBE. Suben los que escribieron algo que no puso nadie más.
@@ -103,11 +103,63 @@ module.exports = {
     'Un instrumento musical',
     'Una fruta',
     'Un color',
-    'Un baile',
     'Un número del 1 al 15',
     'Un equipo de fútbol argentino',
-    'Algo que se hace con papas',
     'Una parte de la cara',
+  ],
+
+  // Tutti frutti: el juego combina una categoría con una letra al azar.
+  tuttiCategorias: [
+    'Una comida', 'Un animal', 'Un nombre de mujer', 'Un nombre de varón', 'Un país o una ciudad', 'Algo que hay en la cocina',
+    'Una profesión', 'Una marca', 'Una fruta o verdura', 'Algo que llevarías a la playa', 'Alguien famoso', 'Una prenda de ropa',
+  ],
+  tuttiLetras: 'ABCFGLMPRST',
+
+  // Refranes: ['comienzo', 'lo que falta']. Después se pueden agregar otras respuestas que también valen.
+  refranes: [
+    ['Al que madruga, Dios lo...', 'ayuda'],
+    ['A caballo regalado no se le miran los...', 'dientes'],
+    ['Más vale pájaro en mano que cien...', 'volando'],
+    ['Camarón que se duerme se lo lleva la...', 'corriente'],
+    ['En casa de herrero, cuchillo de...', 'palo'],
+    ['Ojos que no ven, corazón que no...', 'siente'],
+    ['Dime con quién andas y te diré quién...', 'eres', 'sos'],
+    ['No por mucho madrugar amanece más...', 'temprano'],
+    ['Perro que ladra no...', 'muerde'],
+    ['El que mucho abarca poco...', 'aprieta'],
+    ['Cría cuervos y te sacarán los...', 'ojos'],
+    ['A falta de pan, buenas son...', 'tortas'],
+    ['Donde manda capitán no manda...', 'marinero'],
+    ['Del árbol caído todos hacen...', 'leña'],
+    ['Agua que no has de beber, déjala...', 'correr'],
+    ['Cada loco con su...', 'tema'],
+    ['Al mal tiempo, buena...', 'cara'],
+    ['El que ríe último ríe...', 'mejor'],
+    ['Aunque la mona se vista de seda, mona se...', 'queda'],
+    ['Más sabe el diablo por viejo que por...', 'diablo'],
+    ['Quien siembra vientos recoge...', 'tempestades'],
+    ['Cuando el río suena, agua...', 'trae', 'lleva'],
+    ['No hay mal que por bien no...', 'venga'],
+  ],
+
+  // ¿Quién lo escribió?: todos contestan y después hay que adivinar de quién es cada respuesta.
+  quien: [
+    'Mi peor papelón', 'Una comida que no soporto', 'Algo que hacía a escondidas de chico', 'Mi primer trabajo', 'Lo más raro que comí',
+    'Un miedo que tengo', 'Un apodo que tuve', 'Algo que me sale muy bien', 'El lugar donde fui más feliz', 'Una mentira que dije de chico',
+    'Qué haría si ganara la lotería', 'Un regalo que no me gustó nada',
+  ],
+
+  // Emojis: ['emojis', 'respuesta']. Tiene que haber 4 o más en cada lista.
+  emojisPeliculas: [
+    ['🦁👑', 'El rey león'], ['🚢🧊💔', 'Titanic'], ['👻🚫', 'Los cazafantasmas'], ['🦈🏖️', 'Tiburón'], ['🕷️🏙️', 'El Hombre Araña'],
+    ['👽🚲🌕', 'E.T.'], ['💍🌋', 'El señor de los anillos'], ['🐠🔍', 'Buscando a Nemo'], ['🏠🎈👴', 'Up'], ['🦖🏝️', 'Jurassic Park'],
+    ['🥊🏃🥩', 'Rocky'], ['🌪️🐶👠', 'El mago de Oz'], ['👦🏠🎄', 'Mi pobre angelito'], ['🤥🪵🐳', 'Pinocho'], ['🍫🏭🎫', 'Charlie y la fábrica de chocolate'],
+    ['👸⛄', 'Frozen'], ['🐀🍲', 'Ratatouille'],
+  ],
+  emojisCanciones: [
+    ['🐢💄🇫🇷', 'Manuelita'], ['🐄🎓', 'La vaca estudiosa'], ['🌹🌹', 'Rosa, Rosa'], ['🎨🌈🙏', 'Color esperanza'], ['🐌🎶', 'Despacito'],
+    ['🛶🌊🎸', 'La balsa'], ['👧👀📄', 'Muchacha (ojos de papel)'], ['🏨🌴🎸', 'Hotel California'], ['🟡🌊🐟', 'Submarino amarillo'], ['🚲💃', 'La bicicleta'],
+    ['🙋‍♂️🔢👫', 'Un millón de amigos'], ['🪳🎺', 'La cucaracha'],
   ],
 
   // Se completa solo con: ¿Quién es más probable que...?
