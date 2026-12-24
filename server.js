@@ -3,21 +3,21 @@ const http = require('http'), fs = require('fs'), path = require('path'), os = r
 const qr = require('./qr');
 const PORT = +process.env.PORT || process.env.PORT || 3000;
 // Dos modos. LOCAL=1: en la notebook, confía en esa máquina. Si no: online, exige CLAVE para la tele y código de sala para los celus.
-// Algunos paneles guardan la clave con comillas o espacios alrededor: se ignoran, igual que al escribirla.
-const limpiarClave = s => String(s || '').trim().replace(/^(['"])(.*)\1$/s, '$2').trim();
-const LOCAL = process.env.LOCAL === '1', CLAVE = limpiarClave(process.env.CLAVE);
+// Algunos paneles guardan las variables con comillas o espacios alrededor: se ignoran.
+const limpiar = s => String(s || '').trim().replace(/^(['"])(.*)\1$/s, '$2').trim();
+const LOCAL = process.env.LOCAL === '1', CLAVE = limpiar(process.env.CLAVE);
 if (!LOCAL && CLAVE.length < 8) { console.error('\n  Falta la variable CLAVE (8 caracteres o más) para la pantalla de la tele.\n  Para jugar en esta computadora usá Jugar.bat.\n'); process.exit(1); }
 const hash = s => crypto.createHash('sha256').update('escalera:' + s).digest();
 const COOKIE = hash(CLAVE + ':tele').toString('hex');
-const SAVE = process.env.GUARDAR || path.join(process.env.DATOS || path.join(__dirname, 'datos'), 'partida.json');
+// DATOS: carpeta con lo que se carga en /admin. En un hosting tiene que quedar fuera de la carpeta del código.
+const DATOS = path.resolve(__dirname, limpiar(process.env.DATOS) || 'datos');
+const SAVE = process.env.GUARDAR || path.join(DATOS, 'partida.json');
 let sala = Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[crypto.randomInt(24)]).join('');
 const SPEED = +process.env.SPEED || 1; // solo para simulaciones
 const TOP = 8, FLOORS = [0, 3, 6];
 const HOT = 10, LAST = 24; // desde la ronda HOT se sube 1 extra; después de la LAST gana quien esté más arriba
 const ORDER = (process.env.ORDER || '').split(',').filter(Boolean); // solo para pruebas
 let queue = [];
-// DATOS: carpeta con lo que se carga en /admin. En un hosting conviene que quede fuera de la carpeta del código.
-const DATOS = process.env.DATOS || path.join(__dirname, 'datos');
 const db = require('./datos')(require('./contenido'), DATOS, path.join(__dirname, 'fotos')), C = db.C;
 
 // ---------- utilidades ----------
@@ -530,7 +530,10 @@ const ADMIN = {
   'foto-borrar': b => db.fotoBorrar(b.archivo),
   restaurar: b => db.restaurar(b, JUEGOS),
 };
-const adminView = () => ({ rev: db.rev, listas: db.LISTAS, contenido: C, fotos: db.fotos().map(x => ({ f: x.f, name: x.name })), juegos: JUEGOS.map(id => ({ id, icon: G[id].icon, name: G[id].name, rules: G[id].rules, listo: listo(id) })) });
+// Si la carpeta de datos está adentro del código, un despliegue la borra: el admin lo avisa.
+const relDatos = path.relative(__dirname, DATOS), adentro = !path.isAbsolute(relDatos) && relDatos.split(path.sep)[0] !== '..';
+const GUARDADO = { ruta: DATOS, riesgo: !LOCAL && adentro, variable: !!limpiar(process.env.DATOS), sugerida: path.join(require('os').homedir(), 'escalera-datos') };
+const adminView = () => ({ guardado: GUARDADO, rev: db.rev, listas: db.LISTAS, contenido: C, fotos: db.fotos().map(x => ({ f: x.f, name: x.name })), juegos: JUEGOS.map(id => ({ id, icon: G[id].icon, name: G[id].name, rules: G[id].rules, listo: listo(id) })) });
 function adminPost(accion, b) {
   if (!Object.hasOwn(ADMIN, accion)) return { error: 'Acción desconocida' };
   try { ADMIN[accion](b); } catch (e) { if (e.code) { console.error(e); return { error: 'No se pudo guardar en el servidor' }; } return { error: e.message }; }
@@ -583,7 +586,7 @@ const server = http.createServer((req, res) => {
     let out; const body = Buffer.concat(chunks).toString('utf8');
     if (u.pathname === '/tv' || u.pathname === '/admin') {
       if (LOCAL || tooMany()) return login(res, 'Esperá un minuto y probá de nuevo.', u.pathname);
-      if (!crypto.timingSafeEqual(hash(limpiarClave(new URLSearchParams(body).get('clave'))), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.', u.pathname); }
+      if (!crypto.timingSafeEqual(hash(limpiar(new URLSearchParams(body).get('clave'))), hash(CLAVE))) { fails.push(Date.now()); return login(res, 'Esa clave no es.', u.pathname); }
       const https = String(req.headers['x-forwarded-proto'] || '').startsWith('https') || req.socket.encrypted;
       res.writeHead(303, { Location: u.pathname, 'Set-Cookie': `tele=${COOKIE}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${https ? '; Secure' : ''}` }); return res.end();
     }

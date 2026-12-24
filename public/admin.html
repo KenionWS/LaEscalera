@@ -22,7 +22,7 @@ ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1.5px s
 @media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}nav{display:flex;overflow-x:auto}nav a{white-space:nowrap}.two,.par{grid-template-columns:minmax(0,1fr)}ul.list>li{flex-wrap:wrap}.tx{flex-basis:100%}}
 </style></head><body>
 <header><span>🪜 La Escalera · Administrar</span><a href="/tv">Ir a la tele</a></header>
-<div class="wrap"><nav id="nav" aria-label="Secciones"></nav><main id="m"></main></div><div id="toast" role="status"></div>
+<div id="av"></div><div class="wrap"><nav id="nav" aria-label="Secciones"></nav><main id="m"></main></div><div id="toast" role="status"></div>
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let D=null,edit=null,q={},pend=[],tt;
@@ -33,7 +33,8 @@ const sec=()=>decodeURIComponent(location.hash.slice(1))||'juegos';
 const J=id=>D.juegos.find(j=>j.id===id),apag=id=>D.contenido.apagados.includes(id);
 const deJuego=id=>Object.entries(D.listas).filter(([,l])=>l.juego===id);
 const conFoto=()=>D.juegos.filter(j=>deJuego(j.id).length);
-function draw(){const s=sec();
+function draw(){const s=sec(),g=D.guardado;
+ $('#av').innerHTML=g.riesgo?`<p class="warn" style="max-width:1080px;margin:16px auto 0"><b>Ojo: lo que cargues acá se va a borrar en el próximo despliegue.</b> Se está guardando dentro de la carpeta del código. ${g.variable?'La variable DATOS está, pero apunta ahí adentro.':'Al juego no le está llegando la variable DATOS.'} Poné en DATOS una carpeta de afuera, por ejemplo <b style="overflow-wrap:anywhere">${esc(g.sugerida)}</b>, y reiniciá la aplicación.<br><small style="overflow-wrap:anywhere">Ahora guarda en: ${esc(g.ruta)}</small></p>`:'';
  $('#nav').innerHTML=`<a href="#juegos">🎲 Juegos y orden</a>`+conFoto().map(j=>{const n=deJuego(j.id).filter(([,l])=>l.tipo!=='letras').reduce((a,[k])=>a+D.contenido[k].length,0);return`<a href="#${j.id}" class="${apag(j.id)?'off':''}">${j.icon} ${esc(j.name)}<small>${j.id==='foto'?D.fotos.length:n}</small></a>`}).join('')+`<a href="#copia">💾 Copia de seguridad</a>`;
  $$('#nav a').forEach(a=>{if(a.hash.slice(1)===s){a.classList.add('on');a.setAttribute('aria-current','page')}});
  s==='juegos'?juegos():s==='copia'?copia():J(s)?juego(s):(location.hash='juegos')}
@@ -79,7 +80,7 @@ function fotos(){const S=$('#fotos'),F=D.fotos;
  $('input[type=file]',S).onchange=async e=>{let mal=0;for(const f of e.target.files)try{pend.push({data:await achicar(f)})}catch{mal++}fotos();if(mal)toast('Hay fotos que este navegador no puede abrir. Si son .heic, pasalas a .jpg.',true);const n=$('[data-p] input');if(n)n.focus()};
  $$('[data-p]',S).forEach(f=>{const p=pend[+f.dataset.p];f.onsubmit=async e=>{e.preventDefault();$('.go',f).disabled=true;if(await post('foto',{nombre:f.elements.a.value,data:p.data.split(',')[1]})){pend=pend.filter(x=>x!==p);const otros=Object.fromEntries($$('[data-p]',S).filter(x=>x!==f).map((x,i)=>[i,x.elements.a.value]));draw();$$('[data-p]').forEach((x,i)=>x.elements.a.value=otros[i]||'');toast('Foto guardada')}else $('.go',f).disabled=false};$('.no',f).onclick=()=>{pend=pend.filter(x=>x!==p);fotos()}});
  $$('[data-f]',S).forEach(f=>{const x=F[+f.dataset.f];f.onsubmit=async e=>{e.preventDefault();if(await post('foto-renombrar',{archivo:x.f,nombre:f.elements.a.value})){draw();toast('Nombre cambiado')}};$('.no',f).onclick=async()=>{if(confirm(`¿Borrar la foto "${x.name}"? No se puede deshacer.`)&&await post('foto-borrar',{archivo:x.f})){draw();toast('Foto borrada')}}})}
-function copia(){$('#m').innerHTML=`<h1>Copia de seguridad</h1><p class="soft">Guarda todo el contenido, las fotos y el orden en un solo archivo. También sirve para pasar lo que cargaste de tu compu al servidor.</p>
+function copia(){$('#m').innerHTML=`<h1>Copia de seguridad</h1><p class="soft">Guarda todo el contenido, las fotos y el orden en un solo archivo. También sirve para pasar lo que cargaste de tu compu al servidor.</p><p class="soft" style="overflow-wrap:anywhere">Este servidor guarda en: ${esc(D.guardado.ruta)}</p>
  <h2>Descargar</h2><p>Hacelo cada vez que cargues cosas importantes, sobre todo antes de publicar una versión nueva.</p><a class="btn" href="/admin/copia">Descargar copia</a>
  <h2>Restaurar</h2><p>Reemplaza todas las preguntas y consignas por las del archivo. Las fotos se suman a las que ya están.</p><label class="btn">Elegir archivo<input type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
  $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de La Escalera',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
