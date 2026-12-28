@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path');
 // tipo: texto = 'frase' | opciones = ['pregunta', 'correcta', 'otra'...] | numero = ['pregunta', número]
 //       refran = ['comienzo', 'lo que falta', 'otra válida'...] | par = ['emoji', 'nombre'] | letras = 'ABC'
 const LISTAS = {
+  encuesta: { juego: 'encuesta', titulo: 'Preguntas de la encuesta', tipo: 'texto', min: 5, ayuda: 'Al entrar, todos contestan 5 de estas. Después hay que adivinar qué dijo más la familia. Mejor si se contestan con una o dos palabras.' },
   telepatia: { juego: 'telepatia', titulo: 'Consignas', tipo: 'texto', ayuda: 'Cada uno escribe su respuesta. Mejor si hay algunas respuestas muy obvias.' },
   oveja: { juego: 'oveja', titulo: 'Consignas', tipo: 'texto', ayuda: 'Mejor si hay pocas respuestas posibles, así se repiten.' },
   probable: { juego: 'probable', titulo: 'Situaciones', tipo: 'texto', antes: '¿Quién es más probable que', ayuda: 'Escribí cómo sigue la frase, sin el signo de pregunta.' },
@@ -49,7 +50,7 @@ function validar(clave, v, juegos) {
     return s;
   }
   if (!Array.isArray(v) || v.length > 1000) throw new Error('La lista no es válida');
-  if (v.length < (L.min || 0)) throw new Error('Tiene que quedar al menos una');
+  if (v.length < (L.min || 0)) throw new Error(L.min > 1 ? `Tienen que quedar al menos ${L.min}` : 'Tiene que quedar al menos una');
   return v.map(TIPOS[L.tipo]);
 }
 

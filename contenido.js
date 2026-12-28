@@ -9,9 +9,9 @@ module.exports = {
   // ORDEN DE LOS JUEGOS. Vacío = al azar (el primero siempre es Telepatía).
   // Si ponés una lista, se juega en ese orden y, cuando se termina, sigue al azar.
   // Se pueden repetir. Los nombres posibles son:
-  //   'telepatia', 'oveja', 'probable', 'mentiroso', 'ojo', 'reloj', 'memoria', 'foto', 'pregunta', 'numero',
+  //   'telepatia', 'oveja', 'probable', 'encuesta', 'ojo', 'reloj', 'memoria', 'foto', 'pregunta', 'numero',
   //   'tutti', 'refranes', 'quien', 'emojis'
-  // Ejemplo: orden: ['telepatia', 'pregunta', 'ojo', 'mentiroso', 'pregunta', 'foto'],
+  // Ejemplo: orden: ['telepatia', 'pregunta', 'ojo', 'encuesta', 'pregunta', 'foto'],
   orden: [],
 
   // PREGUNTAS DE LA FAMILIA. Salen antes que las generales.
@@ -78,6 +78,30 @@ module.exports = {
   ],
 
   // Telepatía: cada uno ESCRIBE. Suben los que escribieron lo mismo que la mayoría.
+  // LA FAMILIA DICE: al entrar, todos contestan 5 de estas. Después hay que adivinar la respuesta más repetida.
+  encuesta: [
+    'La comida que nunca falta en Navidad',
+    'Algo que hacemos siempre cuando nos juntamos',
+    'Lo primero que hacés al despertarte',
+    'Una excusa para llegar tarde',
+    'Algo que se rompe siempre en una casa',
+    'Un motivo de pelea en una familia',
+    'Algo que llevás siempre en la cartera o en la mochila',
+    'Lo mejor del verano',
+    'Lo peor del verano',
+    'Un regalo que nadie quiere recibir',
+    'Algo que hacemos cuando se corta la luz',
+    'Una promesa de fin de año que nadie cumple',
+    'Algo que da vergüenza hacer en público',
+    'La comida que pedís cuando no querés cocinar',
+    'Algo que siempre hay en la heladera',
+    'Una frase típica de abuela',
+    'Algo que hace la gente cuando no se puede dormir',
+    'Lo que más se escucha en un asado',
+    'Un invento sin el que no podrías vivir',
+    'Algo que hace todo el mundo pero nadie admite',
+  ],
+
   telepatia: [
     'Algo que no puede faltar en la mesa de fin de año',
     'Un gusto de helado',
