@@ -96,9 +96,10 @@ function options(okText, others) { const o = shuffle([okText, ...others]); retur
 const photos = db.fotos;
 let photoFile = null;
 
-// ---------- caras: clips de 2 segundos que cada uno graba al entrar ----------
-// Cada clip es una sola imagen .jpg con 12 cuadros (4 x 3). Solo los puede ver la tele, y se borran tras 6 horas sin jugar.
-const CARAS = ['festejo', 'enojo', 'triste'], DIR_CARAS = path.join(DATOS, 'caras'), HORAS6 = 6 * 3600e3;
+// ---------- caras: una foto y tres clips de 2 segundos que cada uno graba al entrar ----------
+// Cada clip es una sola imagen .jpg con 12 cuadros (4 x 3). Los clips solo los ve la tele; la foto, también quienes juegan.
+// Se borran tras 6 horas sin jugar.
+const CARAS = ['foto', 'festejo', 'enojo', 'triste'], DIR_CARAS = path.join(DATOS, 'caras'), HORAS6 = 6 * 3600e3;
 let ultimo = Date.now(); // última vez que alguien usó el juego
 const archivoCara = (p, t) => path.join(DIR_CARAS, `${p.id}-${t}.jpg`);
 function guardarCara(p, b) {
@@ -113,16 +114,19 @@ function guardarCara(p, b) {
 }
 function borrarCaras(quienes) { // sin argumento: todas, incluso las que hayan quedado sueltas
   for (const p of quienes || players) { for (const t of CARAS) fs.rmSync(archivoCara(p, t), { force: true }); p.caras = {}; }
-  if (!quienes) try { for (const f of fs.readdirSync(DIR_CARAS)) if (/^[\w]+-(festejo|enojo|triste)\.jpg$/.test(f)) fs.rmSync(path.join(DIR_CARAS, f), { force: true }); } catch {}
+  if (!quienes) try { for (const f of fs.readdirSync(DIR_CARAS)) if (/^[\w]+-(foto|festejo|enojo|triste)\.jpg$/.test(f)) fs.rmSync(path.join(DIR_CARAS, f), { force: true }); } catch {}
 }
 const clip = (id, ...tipos) => { const p = byId(id), t = C.clips && p && tipos.find(x => p.caras[x]); return t ? { id, t, v: p.caras[t] } : null; };
+const mal = id => key % 2 ? clip(id, 'enojo', 'triste') : clip(id, 'triste', 'enojo');
 function clipsDe(g, r, rows) { // qué caras van con cada resultado
   const gana = rows.filter(x => x.win).map(x => clip(x.id, 'festejo'));
-  if (r.vs) return gana.length ? [...gana, ...rows.filter(x => !x.win).map(x => key % 2 ? clip(x.id, 'enojo', 'triste') : clip(x.id, 'triste', 'enojo'))].filter(Boolean) : [];
+  if (r.vs) return gana.length ? [...gana, ...rows.filter(x => !x.win).map(x => mal(x.id))].filter(Boolean) : [];
   if (g.finalists && !gana.length) return g.finalists.map(id => clip(id, 'triste', 'enojo')).filter(Boolean).slice(0, 2);
   if (g.finalists || gana.length) return gana.filter(Boolean).slice(0, g.finalists ? 2 : 3);
-  const max = Math.max(...rows.map(x => x.d)); // ronda común: una sola cara, de quien más subió
-  return max > 0 ? shuffle(rows.filter(x => x.d === max)).map(x => clip(x.id, 'festejo')).filter(Boolean).slice(0, 1) : [];
+  // Ronda común: hasta 2 de los que más subieron y 2 de los que más bajaron.
+  const ds = rows.map(x => x.d), max = Math.max(...ds), min = Math.min(...ds), n = rows.length > 12 ? 1 : 2;
+  const varios = (d, f) => shuffle(rows.filter(x => x.d === d)).map(x => f(x.id)).filter(Boolean).slice(0, n);
+  return [...(max > 0 ? varios(max, id => clip(id, 'festejo')) : []), ...(min < 0 ? varios(min, mal) : [])];
 }
 
 // ---------- encuesta del comienzo ----------
@@ -479,6 +483,8 @@ function end(champs) {
 }
 
 // ---------- vistas ----------
+// Si se publica una versión nueva, la tele y los celus que quedaron abiertos se recargan solos.
+const VER = hash(['tv', 'celu'].map(f => fs.readFileSync(path.join(__dirname, `public/${f}.html`), 'utf8')).join('')).toString('hex').slice(0, 12);
 function ips() {
   const out = [];
   for (const [n, l] of Object.entries(os.networkInterfaces())) for (const a of l || [])
@@ -489,8 +495,8 @@ function view(p) {
   const g = S.g, tv = !p;
   const left = paused !== null ? paused : deadline ? Math.max(0, deadline - Date.now()) : 0;
   const v = { key, phase: S.phase, round: S.round, encN: encuesta.length, left, total, paused: paused !== null, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
-    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, caras: Object.keys(q.caras).length, doble: q.doble, attacked: q.attacked })),
-    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs, clips: S.phase === 'end' ? S.clips : undefined, caras: !!C.clips };
+    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, caras: C.clips ? q.caras : {}, doble: q.doble, attacked: q.attacked })),
+    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs, clips: S.phase === 'end' ? S.clips : undefined, caras: !!C.clips, ver: VER };
   if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
     v.g = { icon: g.icon, name: g.name, rules: g.rules, skipIds: players.filter(q => mira(g, q)).map(q => q.id), finalists: g.finalists };
     if (S.phase === 'intro') Object.assign(v.g, { how: g.how, score: g.score });
@@ -609,7 +615,7 @@ function hostAct(b) {
 
 // ---------- servidor ----------
 const mime = f => /png$/i.test(f) ? 'image/png' : /webp$/i.test(f) ? 'image/webp' : 'image/jpeg';
-const file = (res, f, type) => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }); fs.createReadStream(f).on('error', () => res.end()).pipe(res); };
+const file = (res, f, type, cache = 'no-store') => { res.writeHead(200, { 'Content-Type': type, 'Cache-Control': cache }); fs.createReadStream(f).on('error', () => res.end()).pipe(res); };
 // ---------- admin ----------
 const JUEGOS = Object.keys(G);
 const sinViejos = c => { for (const k of ['orden', 'apagados']) if (Array.isArray(c?.[k])) c[k] = c[k].filter(t => G[t]); }; // juegos que ya no existen
@@ -653,8 +659,9 @@ const server = http.createServer((req, res) => {
     }
     if (u.pathname === '/foto' && photoFile && (LOCAL || tele)) return file(res, photoFile, mime(photoFile));
     if (u.pathname === '/cara') {
-      const p = tele && byId(u.searchParams.get('id')), t = u.searchParams.get('t');
-      if (p && CARAS.includes(t) && p.caras[t]) return file(res, archivoCara(p, t), 'image/jpeg');
+      const t = u.searchParams.get('t'), tk = u.searchParams.get('token');
+      const p = (tele || (t === 'foto' && tk && players.some(q => q.token === tk))) && byId(u.searchParams.get('id'));
+      if (p && CARAS.includes(t) && p.caras[t] && fs.existsSync(archivoCara(p, t))) return file(res, archivoCara(p, t), 'image/jpeg', 'private, max-age=604800'); // la dirección cambia si se graba de nuevo
     }
     if (u.pathname === '/qr') { try { const s = qr(clean(u.searchParams.get('t'), 78)); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(s); } catch { res.writeHead(400); return res.end(); } }
     if (u.pathname === '/events' || u.pathname === '/state') {
