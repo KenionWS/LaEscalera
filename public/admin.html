@@ -1,27 +1,27 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar La Escalera</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar Sulam</title><link rel="icon" href="/marca/icono.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Open+Sans:wght@400;600;700&display=swap">
 <style>
-:root{--ink:#12302d;--bg:#fff6e2;--card:#fff;--line:#dccfae;--soft:#5b6f6b;--go:#0b6b5d;--hot:#b8331a;--sun:#ffc83d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
-header{background:var(--ink);color:var(--bg);padding:12px 20px;display:flex;gap:16px;align-items:center;font-weight:700}header a{color:var(--sun);margin-left:auto}
+:root{--ink:#07182b;--bg:#f3f8f8;--card:#fff;--line:#bcd2d5;--soft:#4c6570;--go:#0a5a63;--hot:#b8331a;--sun:#43edb4}h1,h2{font-family:Montserrat,"Segoe UI",system-ui,sans-serif;font-weight:800}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Open Sans","Segoe UI",system-ui,sans-serif}
+header img{height:34px;display:block}header{background:linear-gradient(135deg,#07182b,#0d3550 60%,#0a5a63);color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;font-weight:700}header a{color:var(--sun);margin-left:auto}
 .wrap{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;max-width:1120px;margin:0 auto;padding:20px}
-nav{display:grid;gap:2px;align-content:start}nav a{display:flex;gap:8px;padding:9px 12px;border-radius:10px;color:inherit;text-decoration:none}nav a:hover{background:#f6e8c4}nav a.on{background:var(--ink);color:var(--bg);font-weight:700}nav a.off{opacity:.55;text-decoration:line-through}nav small{margin-left:auto}
+nav{display:grid;gap:2px;align-content:start}nav a{display:flex;gap:8px;padding:9px 12px;border-radius:10px;color:inherit;text-decoration:none}nav a:hover{background:#e0eff0}nav a.on{background:var(--ink);color:var(--bg);font-weight:700}nav a.off{opacity:.55;text-decoration:line-through}nav small{margin-left:auto}
 h1{font-size:28px;margin:0 0 4px;line-height:1.2}h2{font-size:20px;margin:30px 0 4px}p{margin:0 0 12px}.soft{color:var(--soft)}
 button,.btn{font:inherit;font-weight:700;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:42px;display:inline-block}button:hover,.btn:hover{border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
 button.go{background:var(--go);border-color:var(--go);color:#fff}button.del{color:var(--hot)}button.ic{padding:6px 11px}
-:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+:focus-visible{outline:3px solid #0a8fc4;outline-offset:2px}
 input[type=text],input[type=search],select{font:inherit;width:100%;padding:9px 11px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:42px}
 label{display:grid;gap:3px;font-weight:700;font-size:15px}label input{font-weight:400;font-size:17px}
-form{background:#f6e8c4;border-radius:14px;padding:16px;display:grid;gap:12px;margin:10px 0 14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.par{display:grid;grid-template-columns:170px 1fr;gap:12px}.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}ul.list>li{padding:10px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #efe5cc}ul.list>li:first-child{border-top:0}ul.list form{flex:1;margin:0}
+form{background:#e0eff0;border-radius:14px;padding:16px;display:grid;gap:12px;margin:10px 0 14px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.par{display:grid;grid-template-columns:170px 1fr;gap:12px}.acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1.5px solid var(--line);border-radius:14px;overflow:hidden}ul.list>li{padding:10px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #dfeaeb}ul.list>li:first-child{border-top:0}ul.list form{flex:1;margin:0}
 .tx{flex:1;min-width:0;overflow-wrap:anywhere}.tx small{display:block;color:var(--soft)}.tx b.ok{color:var(--go)}.emo{font-size:26px}
 .sw{display:flex;align-items:center;gap:8px;font-size:16px}.sw input{width:22px;height:22px;accent-color:var(--go)}
 .warn{background:#ffe3a3;border-radius:10px;padding:10px 14px}
-.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:12px}.foto{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:8px}.foto img{width:100%;height:150px;object-fit:contain;background:#f6e8c4;border-radius:8px}
+.fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:12px}.foto{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px;display:grid;gap:8px}.foto img{width:100%;height:150px;object-fit:contain;background:#e0eff0;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;display:none;gap:14px;align-items:center;max-width:92vw;z-index:9}#toast.bad{background:var(--hot)}#toast button{background:none;border:0;color:var(--sun);min-height:0;padding:4px}
 @media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}nav{display:flex;overflow-x:auto}nav a{white-space:nowrap}.two,.par{grid-template-columns:minmax(0,1fr)}ul.list>li{flex-wrap:wrap}.tx{flex-basis:100%}}
 </style></head><body>
-<header><span>🪜 La Escalera · Administrar</span><a href="/tv">Ir a la tele</a></header>
+<header><img src="/marca/sulam.svg" alt="Sulam"><span>Administrar</span><a href="/tv">Ir a la tele</a></header>
 <div id="av"></div><div class="wrap"><nav id="nav" aria-label="Secciones"></nav><main id="m"></main></div><div id="toast" role="status"></div>
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -85,7 +85,7 @@ function fotos(){const S=$('#fotos'),F=D.fotos;
 function copia(){$('#m').innerHTML=`<h1>Copia de seguridad</h1><p class="soft">Guarda todo el contenido, las fotos y el orden en un solo archivo. También sirve para pasar lo que cargaste de tu compu al servidor.</p><p class="soft" style="overflow-wrap:anywhere">Este servidor guarda en: ${esc(D.guardado.ruta)}</p>
  <h2>Descargar</h2><p>Hacelo cada vez que cargues cosas importantes, sobre todo antes de publicar una versión nueva.</p><a class="btn" href="/admin/copia">Descargar copia</a>
  <h2>Restaurar</h2><p>Reemplaza todas las preguntas y consignas por las del archivo. Las fotos se suman a las que ya están.</p><label class="btn">Elegir archivo<input type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
- $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de La Escalera',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
+ $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de Sulam',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
 addEventListener('hashchange',()=>{edit=null;draw();scrollTo(0,0)});
 fetch('/admin/datos').then(r=>r.json()).then(d=>{D=d;draw()}).catch(()=>$('#m').textContent='No se pudo cargar. Recargá la página.');
 </script></body></html>

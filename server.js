@@ -1,4 +1,4 @@
-// La Escalera: juego de fin de año. Correr con: node server.js
+// Sulam, by Kenion: juego para la familia. Correr con: node server.js
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const qr = require('./qr');
 const PORT = +process.env.PORT || process.env.PORT || 3000;
@@ -633,11 +633,13 @@ function adminPost(accion, b) {
   if (S.phase === 'lobby') { armarEncuesta(); push(); }
   return adminView();
 }
-const login = (res, msg, to = '/tv') => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>La Escalera</title><body style="background:#0c2b29;color:#fff4dc;font:24px 'Trebuchet MS',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="${to}" style="display:grid;gap:14px;width:min(90vw,380px)"><h1 style="margin:0">${to === '/tv' ? 'Pantalla de la tele' : 'Administrar'}</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#ffc83d">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
+const login = (res, msg, to = '/tv') => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sulam</title><link rel="icon" href="/marca/icono.svg"><body style="background:linear-gradient(135deg,#07182b,#0d3550 60%,#0a5a63) fixed;color:#fff;font:22px 'Open Sans','Segoe UI',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="${to}" style="display:grid;gap:14px;width:min(90vw,380px)"><img src="/marca/sulam.svg" alt="Sulam" style="width:260px"><h1 style="margin:0;font-size:30px">${to === '/tv' ? 'Pantalla de la tele' : 'Administrar'}</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#43edb4;color:#07182b">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
+const MARCA = ['sulam', 'sulam-hebreo', 'kenion', 'icono'].map(n => `/marca/${n}.svg`);
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), tele = LOCAL ? /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || '') : (req.headers.cookie || '').split(/; */).includes('tele=' + COOKIE);
   res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
   if (req.method === 'GET') {
+    if (MARCA.includes(u.pathname)) return file(res, path.join(__dirname, 'public', u.pathname), 'image/svg+xml');
     if (u.pathname === '/') return file(res, path.join(__dirname, 'public/celu.html'), 'text/html; charset=utf-8');
     if (u.pathname === '/tv' && !LOCAL && !tele) return login(res, '');
     if (u.pathname === '/tv') return file(res, path.join(__dirname, 'public/tv.html'), 'text/html; charset=utf-8');
@@ -647,7 +649,7 @@ const server = http.createServer((req, res) => {
       if (u.pathname === '/admin') return file(res, path.join(__dirname, 'public/admin.html'), 'text/html; charset=utf-8');
       const json = (o, h = {}) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h }); res.end(JSON.stringify(o)); };
       if (u.pathname === '/admin/datos') return json(adminView());
-      if (u.pathname === '/admin/copia') return json(db.copia(), { 'Content-Disposition': `attachment; filename="escalera-copia-${new Date().toISOString().slice(0, 10)}.json"` });
+      if (u.pathname === '/admin/copia') return json(db.copia(), { 'Content-Disposition': `attachment; filename="sulam-copia-${new Date().toISOString().slice(0, 10)}.json"` });
       const x = u.pathname === '/admin/foto' && db.fotos().find(y => y.f === u.searchParams.get('f'));
       if (x) return file(res, x.full, mime(x.f));
     }
@@ -709,7 +711,7 @@ server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `\n  El juego 
 restore();
 setInterval(() => { if (Date.now() - ultimo > HORAS6 && players.some(p => Object.keys(p.caras).length)) { borrarCaras(); push(); } }, 600e3).unref();
 server.listen(...(typeof PORT === 'number' ? [PORT, '0.0.0.0'] : [PORT]), () => {
-  if (!LOCAL) return console.log(`La Escalera, modo online, puerto ${PORT}. Tele: tu dominio + /tv`);
+  if (!LOCAL) return console.log(`Sulam, modo online, puerto ${PORT}. Tele: tu dominio + /tv`);
   if (process.env.ABRIR) require('child_process').exec(`start "" http://localhost:${PORT}/tv`);
-  console.log(`\n  LA ESCALERA está lista.\n\n  Tele:   http://localhost:${PORT}/tv\n  Celus:  ${ips().map(a => `http://${a}:${PORT}`).join('   o   ')}\n\n  No cierres esta ventana mientras juegan.\n`);
+  console.log(`\n  SULAM está listo.\n\n  Tele:   http://localhost:${PORT}/tv\n  Celus:  ${ips().map(a => `http://${a}:${PORT}`).join('   o   ')}\n\n  No cierres esta ventana mientras juegan.\n`);
 });
