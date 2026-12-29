@@ -42,6 +42,7 @@ function validar(clave, v, juegos) {
     if (clave === 'apagados' && new Set(v).size >= juegos.length) throw new Error('Tiene que quedar al menos un juego prendido');
     return clave === 'apagados' ? [...new Set(v)] : [...v];
   }
+  if (clave === 'clips') return v === true;
   const L = Object.hasOwn(LISTAS, clave) && LISTAS[clave];
   if (!L) throw new Error('Esa lista no existe');
   if (L.tipo === 'letras') {
@@ -58,14 +59,14 @@ module.exports = function abrir(base, dir, fotosRepo) {
   const FILE = path.join(dir, 'contenido.json'), FOTOS = path.join(dir, 'fotos');
   fs.mkdirSync(FOTOS, { recursive: true });
   const escribir = (f, data) => { fs.writeFileSync(f + '.tmp', data); fs.renameSync(f + '.tmp', f); };
-  const D = { C: { apagados: [], orden: [], ...base }, LISTAS, rev: 1, propio: false };
+  const D = { C: { apagados: [], orden: [], clips: true, ...base }, LISTAS, rev: 1, propio: false };
   if (fs.existsSync(FILE)) {
     try { Object.assign(D.C, JSON.parse(fs.readFileSync(FILE, 'utf8'))); D.propio = true; } catch (e) {
       const roto = path.join(dir, `contenido-roto-${Date.now()}.json`); fs.copyFileSync(FILE, roto);
       console.error(`No se pudo leer ${FILE}. Uso el contenido inicial y guardé una copia en ${roto}`);
     }
   }
-  const claves = [...Object.keys(LISTAS), 'orden', 'apagados'];
+  const claves = [...Object.keys(LISTAS), 'orden', 'apagados', 'clips'];
   const guardar = () => { escribir(FILE, JSON.stringify(Object.fromEntries(claves.map(k => [k, D.C[k]])), null, 1)); D.propio = true; D.rev++; };
   D.guardar = (clave, v, juegos) => { const ok = validar(clave, v, juegos), antes = D.C[clave]; D.C[clave] = ok; try { guardar(); } catch (e) { D.C[clave] = antes; throw e; } };
 

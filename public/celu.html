@@ -26,6 +26,8 @@ button:focus-visible,input:focus-visible{outline:4px solid var(--sun);outline-of
 .own{background:#f6e8c4;border-radius:16px;padding:12px 16px}
 #err{position:fixed;left:16px;right:16px;top:70px;background:var(--hot);color:#fff;border-radius:14px;padding:14px 18px;font-weight:700;display:none;z-index:9}
 #off{display:none;background:var(--hot);color:#fff;text-align:center;padding:6px;font-weight:700}
+.clip{aspect-ratio:1;background-size:400% 300%;background-color:#0003;border-radius:18px}
+.cam{position:relative;width:min(100%,46dvh);margin:0 auto}.cam video{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px;background:#000;transform:scaleX(-1)}.cam b{position:absolute;inset:0;display:grid;place-items:center;font-size:130px;color:#fff;text-shadow:0 4px 18px #000}.cam.rec{outline:8px solid var(--hot);border-radius:18px}
 </style></head><body>
 <div id="off">Reconectando…</div><header id="hd"></header><main id="m"></main><div id="err" role="alert"></div>
 <script>
@@ -54,9 +56,9 @@ const mid=(i,t,s='')=>`<div class="mid"><div class="ico">${i}</div><h1>${t}</h1>
 const own=()=>V.me.cards.length?`<div class="own"><b>Tus comodines</b>${V.me.cards.map(c=>`<div class="c"><span class="i">${c.icon}</span><span><b>${c.name}</b><small>${c.text}</small></span></div>`).join('')}</div>`:'';
 function render(){const me=V.me,g=V.g;
  $('#hd').innerHTML=`<span>${me.av}</span><span>${esc(me.name)}</span>${V.phase==='lobby'?'':`<span class="pos">Escalón ${me.pos}</span>`}`;
- const s=JSON.stringify([V.key,me.answered,V.paused,me.enc,editing,paso,sel,V.phase==='ladder'&&[me,V.cardsOpen,V.players.map(p=>[p.id,p.pos,p.attacked,p.on])]]);
+ const s=JSON.stringify([V.key,me.answered,V.paused,me.enc,editing,paso,V.phase==='lobby'&&V.caras,sel,V.phase==='ladder'&&[me,V.cardsOpen,V.players.map(p=>[p.id,p.pos,p.attacked,p.on])]]);
  if(s===sig)return;sig=s;clearInterval(tick);clearTimeout(tick);window.scrollTo(0,0);
- if(V.phase!=='lobby')editing=false;
+ if(V.phase!=='lobby'){editing=false;if(cam||regrabar)apagar();regrabar=false}
  if(V.paused)return m.innerHTML=mid('⏸️','Pausa','Ya seguimos.');
  if(V.phase==='lobby')return lobby();
  if(V.phase==='intro')return m.innerHTML=`<h1>${g.icon} ${esc(g.name)}</h1><p><b>${esc(g.rules)}</b></p><ol style="margin:0;padding-left:1.2em;display:grid;gap:10px">${g.how.map(x=>`<li>${esc(x)}</li>`).join('')}</ol><div class="own">🪜 ${esc(g.score)}</div><p class="soft">Arranca cuando lo indiquen en la tele.</p>`;
@@ -69,8 +71,34 @@ function render(){const me=V.me,g=V.g;
  if(V.phase==='ladder')return ladder();
  if(V.phase==='end'){const w=V.champs.includes(me.id);m.innerHTML=mid(w?'👑':'🥂',w?'¡Ganaste!':(V.champs.length>1?'Ganaron ':'Ganó ')+V.players.filter(p=>V.champs.includes(p.id)).map(p=>esc(p.name)).join(', '),'¡Feliz año!')}
 }
+const TOMA={festejo:['🎉','Festejo','¡Como si hubieras ganado!'],enojo:['😡','Enojo','¡Como si te hubieran hecho trampa!'],triste:['😢','Tristeza','Como si se hubiera acabado el helado']},puedeCam=window.isSecureContext&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+let cam=null,camN=0,yaCaras=false,regrabar=false;
+const apagar=()=>{camN++;if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}},espera=ms=>new Promise(r=>setTimeout(r,ms));
+const faltanCaras=()=>V.caras&&puedeCam&&(regrabar||(!yaCaras&&V.me.caras.length<3&&localStorage.sinCaras!==token));
+const finCaras=()=>{apagar();yaCaras=true;regrabar=false;sig='';render()};
+function caras(aviso){apagar();
+ m.innerHTML=`<div class="ico" style="text-align:center">🎬</div><h1>Ahora, ¡tres caras!</h1><p>Vamos a grabar tu <b>festejo</b>, tu <b>enojo</b> y tu <b>tristeza</b>. Son 2 segundos cada una, sin sonido.</p><p class="soft">Aparecen en la tele cuando ganás o perdés, y después se borran.</p>${aviso?`<div class="own">${aviso}</div>`:''}<button class="go">${aviso?'Probar de nuevo':'Prender la cámara'}</button><button class="quiet">Prefiero no grabar</button>`;
+ m.querySelector('.go').onclick=async e=>{e.target.disabled=true;const n=++camN;let s;
+  try{s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640}},audio:false})}catch{if(n===camN)caras('No pudimos usar la cámara. Fijate que el navegador tenga permiso y probá de nuevo.');return}
+  if(n!==camN)return s.getTracks().forEach(t=>t.stop());
+  cam=s;s.getVideoTracks()[0].onended=()=>{if(cam===s)caras('La cámara se cortó. Probá de nuevo.')};toma(0)};
+ m.querySelector('.quiet').onclick=()=>{localStorage.sinCaras=token;finCaras()}}
+function toma(i){const tipo=Object.keys(TOMA)[i],n=camN;if(!tipo)return finCaras();const [ic,nom,txt]=TOMA[tipo];
+ m.innerHTML=`<p class="soft">Cara ${i+1} de 3</p><h1>${ic} ${nom}</h1><p>${txt}</p><div class="cam"><video autoplay muted playsinline></video><b></b></div><button class="go">Grabar</button><button class="quiet">Saltear esta</button>`;
+ const v=m.querySelector('video'),b=m.querySelector('.cam b'),go=m.querySelector('.go');v.srcObject=cam;v.play().catch(()=>{});
+ m.querySelector('.quiet').onclick=()=>toma(i+1);
+ go.onclick=async()=>{if(!v.videoWidth)return err('Esperá un segundo a que prenda la cámara');m.querySelectorAll('button').forEach(x=>x.disabled=true);
+  for(const t of [3,2,1]){b.textContent=t;await espera(700);if(n!==camN)return}
+  b.textContent='';m.querySelector('.cam').classList.add('rec');
+  const c=document.createElement('canvas'),L=300;c.width=L*4;c.height=L*3;const x=c.getContext('2d');
+  for(let k=0;k<12;k++){const w=v.videoWidth,h=v.videoHeight,s=Math.min(w,h);x.setTransform(-1,0,0,1,(k%4+1)*L,(k>>2)*L);x.drawImage(v,(w-s)/2,(h-s)/2,s,s,0,0,L,L);await espera(165);if(n!==camN)return}
+  let d=c.toDataURL('image/jpeg',.7);if(d.length>800e3)d=c.toDataURL('image/jpeg',.4);
+  m.innerHTML=`<h1>${ic} ¿Quedó bien?</h1><div class="cam"><div class="clip"></div></div><button class="go">Me gusta</button><button class="quiet">Grabar de nuevo</button>`;m.querySelector('.clip').style.backgroundImage=`url(${d})`;
+  m.querySelector('.quiet').onclick=()=>toma(i);
+  m.querySelector('.go').onclick=async e=>{e.target.disabled=true;const r=await post('/cara',{tipo,data:d.split(',')[1]});if(n!==camN)return;r.error?e.target.disabled=false:toma(i+1)}}}
+let cuadro=0;setInterval(()=>{cuadro=(cuadro+1)%22;const f=cuadro<12?cuadro:22-cuadro;document.querySelectorAll('.clip').forEach(e=>e.style.backgroundPosition=f%4*100/3+'% '+(f>>2)*50+'%')},130);
 function lobby(){const E=V.me.enc,falta=E.findIndex(e=>e.v===undefined),i=editing?paso:falta;
- if(i<0||i>=E.length){editing=false;m.innerHTML=mid('🤫','¡Listo!','Ya entraste. No cuentes lo que pusiste: después hay que adivinar qué dijo la familia.')+'<button class="quiet">Cambiar mis respuestas</button><p class="soft">El juego arranca desde la tele. Dejá el celu sin bloquear.</p>';m.querySelector('button').onclick=()=>{editing=true;paso=0;render()};return}
+ if(i<0||i>=E.length){editing=false;if(faltanCaras())return caras();m.innerHTML=mid('🤫','¡Listo!','Ya entraste. No cuentes lo que pusiste: después hay que adivinar qué dijo la familia.')+'<button class="quiet">Cambiar mis respuestas</button>'+(V.caras&&puedeCam?'<button class="quiet" id="rg">'+(V.me.caras.length?'Grabar mis caras de nuevo':'Grabar mis caras')+'</button>':'')+'<p class="soft">El juego arranca desde la tele. Dejá el celu sin bloquear.</p>';m.querySelector('button').onclick=()=>{editing=true;paso=0;render()};if($('#rg'))$('#rg').onclick=()=>{regrabar=true;caras()};return}
  m.innerHTML=`${i?'':'<p>¡Ya estás adentro! Contestá estas preguntas cortas: <b>se usan después en el juego.</b></p>'}<p class="soft">Pregunta ${i+1} de ${E.length}</p><h1>${esc(E[i].q)}</h1><form style="display:grid;gap:14px"><input maxlength="30" autocomplete="off" style="font-size:28px" aria-label="Tu respuesta" value="${esc(E[i].v||'')}"><button class="go">${i<E.length-1?'Siguiente':'Terminar'}</button><button type="button" class="quiet">No se me ocurre nada</button></form><p class="soft">Con una o dos palabras alcanza.</p>`;
  const I=m.querySelector('input'),va=async v=>{m.querySelectorAll('button').forEach(b=>b.disabled=true);const ed=editing;if(ed)paso=i+1;const r=await post('/encuesta',{q:E[i].q,v});if(r.error){if(ed)paso=i;sig=''}render()};if(i)I.focus();
  m.querySelector('form').onsubmit=e=>{e.preventDefault();const v=I.value.trim();v?va(v):err('Escribí algo')};m.querySelector('.quiet').onclick=()=>va('')}

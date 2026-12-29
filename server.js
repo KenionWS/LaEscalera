@@ -96,6 +96,35 @@ function options(okText, others) { const o = shuffle([okText, ...others]); retur
 const photos = db.fotos;
 let photoFile = null;
 
+// ---------- caras: clips de 2 segundos que cada uno graba al entrar ----------
+// Cada clip es una sola imagen .jpg con 12 cuadros (4 x 3). Solo los puede ver la tele, y se borran tras 6 horas sin jugar.
+const CARAS = ['festejo', 'enojo', 'triste'], DIR_CARAS = path.join(DATOS, 'caras'), HORAS6 = 6 * 3600e3;
+let ultimo = Date.now(); // última vez que alguien usó el juego
+const archivoCara = (p, t) => path.join(DIR_CARAS, `${p.id}-${t}.jpg`);
+function guardarCara(p, b) {
+  if (!C.clips) return 'Los clips están apagados';
+  if (S.phase !== 'lobby') return 'El juego ya arrancó';
+  if (!CARAS.includes(b.tipo)) return 'Clip desconocido';
+  const x = Buffer.from(String(b.data || ''), 'base64');
+  if (x.length < 100 || x[0] !== 0xff || x[1] !== 0xd8 || x[2] !== 0xff) return 'No se pudo leer el clip';
+  fs.mkdirSync(DIR_CARAS, { recursive: true });
+  fs.writeFileSync(archivoCara(p, b.tipo), x);
+  p.caras[b.tipo] = ultimo = Date.now(); push();
+}
+function borrarCaras(quienes) { // sin argumento: todas, incluso las que hayan quedado sueltas
+  for (const p of quienes || players) { for (const t of CARAS) fs.rmSync(archivoCara(p, t), { force: true }); p.caras = {}; }
+  if (!quienes) try { for (const f of fs.readdirSync(DIR_CARAS)) if (/^[\w]+-(festejo|enojo|triste)\.jpg$/.test(f)) fs.rmSync(path.join(DIR_CARAS, f), { force: true }); } catch {}
+}
+const clip = (id, ...tipos) => { const p = byId(id), t = C.clips && p && tipos.find(x => p.caras[x]); return t ? { id, t, v: p.caras[t] } : null; };
+function clipsDe(g, r, rows) { // qué caras van con cada resultado
+  const gana = rows.filter(x => x.win).map(x => clip(x.id, 'festejo'));
+  if (r.vs) return gana.length ? [...gana, ...rows.filter(x => !x.win).map(x => key % 2 ? clip(x.id, 'enojo', 'triste') : clip(x.id, 'triste', 'enojo'))].filter(Boolean) : [];
+  if (g.finalists && !gana.length) return g.finalists.map(id => clip(id, 'triste', 'enojo')).filter(Boolean).slice(0, 2);
+  if (g.finalists || gana.length) return gana.filter(Boolean).slice(0, g.finalists ? 2 : 3);
+  const max = Math.max(...rows.map(x => x.d)); // ronda común: una sola cara, de quien más subió
+  return max > 0 ? shuffle(rows.filter(x => x.d === max)).map(x => clip(x.id, 'festejo')).filter(Boolean).slice(0, 1) : [];
+}
+
 // ---------- encuesta del comienzo ----------
 // Todos contestan las mismas preguntas al entrar. Después "La familia dice" las va usando.
 let encuesta = [], hechas = new Set();
@@ -358,7 +387,7 @@ function solveRound(g, A, next = ladder) {
 }
 function showReveal(g, r, rows, next) {
   rows.sort((a, b) => b.d - a.d || (b.win ? 1 : 0) - (a.win ? 1 : 0));
-  setPhase('reveal', 0, next, { reveal: { big: r.big, note: r.note || '', rows, tv: r.tv, vs: r.vs, board: r.board } });
+  setPhase('reveal', 0, next, { reveal: { big: r.big, note: r.note || '', rows, tv: r.tv, vs: r.vs, board: r.board, clips: clipsDe(g, r, rows) } });
 }
 const mira = (g, p) => g.only ? !g.only.includes(p.id) : g.skipIds.includes(p.id); // no juega esta vez
 const usable = p => online(p) && !p.played && p.cards.some(c => CARD[c].manual);
@@ -446,7 +475,7 @@ function final(fin) {
 }
 function end(champs) {
   if (!champs) { const m = Math.max(...players.map(p => p.pos)); champs = players.filter(p => p.pos === m); }
-  setPhase('end', 0, null, { champs: champs.map(p => p.id) });
+  setPhase('end', 0, null, { champs: champs.map(p => p.id), clips: champs.map(p => clip(p.id, 'festejo')).filter(Boolean).slice(0, 4) });
 }
 
 // ---------- vistas ----------
@@ -460,8 +489,8 @@ function view(p) {
   const g = S.g, tv = !p;
   const left = paused !== null ? paused : deadline ? Math.max(0, deadline - Date.now()) : 0;
   const v = { key, phase: S.phase, round: S.round, encN: encuesta.length, left, total, paused: paused !== null, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
-    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, doble: q.doble, attacked: q.attacked })),
-    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs };
+    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, caras: Object.keys(q.caras).length, doble: q.doble, attacked: q.attacked })),
+    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs, clips: S.phase === 'end' ? S.clips : undefined, caras: !!C.clips };
   if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
     v.g = { icon: g.icon, name: g.name, rules: g.rules, skipIds: players.filter(q => mira(g, q)).map(q => q.id), finalists: g.finalists };
     if (S.phase === 'intro') Object.assign(v.g, { how: g.how, score: g.score });
@@ -476,7 +505,7 @@ function view(p) {
   else {
     v.reveal = S.reveal && { ...S.reveal, tv: undefined };
     v.me = { id: p.id, name: p.name, av: p.av, pos: p.pos, played: p.played, answered: !!(S.A && S.A.has(p.id)),
-      skip: g && mira(g, p) ? g.skipText : '', enc: S.phase === 'lobby' ? encuesta.map(q => ({ q, v: p.enc[q] })) : undefined, cards: p.cards.map(c => ({ id: c, ...CARD[c] })) };
+      skip: g && mira(g, p) ? g.skipText : '', caras: Object.keys(p.caras), enc: S.phase === 'lobby' ? encuesta.map(q => ({ q, v: p.enc[q] })) : undefined, cards: p.cards.map(c => ({ id: c, ...CARD[c] })) };
   }
   return v;
 }
@@ -492,10 +521,11 @@ function save() { // para no perder la partida si el servidor se reinicia
 }
 function restore() {
   let d; try { d = JSON.parse(fs.readFileSync(SAVE, 'utf8')); } catch { return; }
-  if (Date.now() - d.at > 6 * 3600e3 || !d.players.length) return;
+  if (Date.now() - d.at > HORAS6 || !d.players.length) return borrarCaras();
+  ultimo = d.at;
   sala = d.sala; last = d.last; bag = d.bag.filter(t => G[t]); queue = (d.queue || []).filter(t => G[t]); used = new Set(d.used);
   encuesta = d.encuesta || encuesta; hechas = new Set(d.hechas);
-  players = d.players.map(p => ({ ...p, enc: p.enc || {}, streams: new Set(), seen: 0 }));
+  players = d.players.map(p => ({ ...p, enc: p.enc || {}, caras: Object.fromEntries(Object.entries(p.caras || {}).filter(([t]) => fs.existsSync(archivoCara(p, t)))), streams: new Set(), seen: 0 }));
   if (d.phase === 'lobby' || d.phase === 'end') return;
   S = { phase: 'ladder', round: d.round, duel: d.duel };
   ladder(); // vuelve a la escalera y espera a quien maneja
@@ -533,7 +563,7 @@ function join(b) {
     return { token: same.token };
   }
   if (players.length >= 16) return { error: 'Ya están los 16 lugares ocupados' };
-  const p = { id: crypto.randomBytes(4).toString('hex'), token: crypto.randomBytes(12).toString('hex'), name, av: AV.find(a => !players.some(q => q.av === a)), pos: 0, cards: [], enc: {}, streams: new Set(), seen: 0, played: false, attacked: false, doble: false };
+  const p = { id: crypto.randomBytes(4).toString('hex'), token: crypto.randomBytes(12).toString('hex'), name, av: AV.find(a => !players.some(q => q.av === a)), pos: 0, cards: [], caras: {}, enc: {}, streams: new Set(), seen: 0, played: false, attacked: false, doble: false };
   if (S.phase !== 'lobby') { // quien llega tarde arranca a la altura del último
     p.pos = players.length ? Math.min(...players.map(q => q.pos)) : 0;
   }
@@ -551,6 +581,7 @@ function answer(p, b) {
   S.A.set(p.id, v); push(); checkAll();
 }
 function hostAct(b) {
+  ultimo = Date.now();
   if (b.act === 'start' && S.phase === 'lobby') {
     if (players.length < 2) return { error: 'Hacen falta al menos 2 jugadores' };
     newGame(); duel();
@@ -570,6 +601,7 @@ function hostAct(b) {
   else if (b.act === 'kick') {
     const p = byId(b.id); if (!p) return;
     players = players.filter(q => q !== p); if (S.A) S.A.delete(p.id);
+    borrarCaras([p]);
     for (const r of p.streams) { r.write('event: kicked\ndata: 1\n\n'); r.end(); }
     push(); checkAll();
   }
@@ -587,12 +619,13 @@ const ADMIN = {
   foto: b => db.fotoNueva(b.nombre, b.data),
   'foto-renombrar': b => db.fotoRenombrar(b.archivo, b.nombre),
   'foto-borrar': b => db.fotoBorrar(b.archivo),
+  'borrar-caras': () => { borrarCaras(); push(); },
   restaurar: b => { sinViejos(b.contenido); db.restaurar(b, JUEGOS); },
 };
 // Si la carpeta de datos está adentro del código, un despliegue la borra: el admin lo avisa.
 const relDatos = path.relative(__dirname, DATOS), adentro = !path.isAbsolute(relDatos) && relDatos.split(path.sep)[0] !== '..';
 const GUARDADO = { ruta: DATOS, riesgo: !LOCAL && adentro, variable: !!limpiar(process.env.DATOS), sugerida: path.join(require('os').homedir(), 'escalera-datos') };
-const adminView = () => ({ guardado: GUARDADO, rev: db.rev, listas: db.LISTAS, contenido: C, fotos: db.fotos().map(x => ({ f: x.f, name: x.name })), juegos: JUEGOS.map(id => ({ id, icon: G[id].icon, name: G[id].name, rules: G[id].rules, listo: listo(id) })) });
+const adminView = () => ({ caras: players.reduce((n, p) => n + Object.keys(p.caras).length, 0), guardado: GUARDADO, rev: db.rev, listas: db.LISTAS, contenido: C, fotos: db.fotos().map(x => ({ f: x.f, name: x.name })), juegos: JUEGOS.map(id => ({ id, icon: G[id].icon, name: G[id].name, rules: G[id].rules, listo: listo(id) })) });
 function adminPost(accion, b) {
   if (!Object.hasOwn(ADMIN, accion)) return { error: 'Acción desconocida' };
   try { ADMIN[accion](b); } catch (e) { if (e.code) { console.error(e); return { error: 'No se pudo guardar en el servidor' }; } return { error: e.message }; }
@@ -619,6 +652,10 @@ const server = http.createServer((req, res) => {
       if (x) return file(res, x.full, mime(x.f));
     }
     if (u.pathname === '/foto' && photoFile && (LOCAL || tele)) return file(res, photoFile, mime(photoFile));
+    if (u.pathname === '/cara') {
+      const p = tele && byId(u.searchParams.get('id')), t = u.searchParams.get('t');
+      if (p && CARAS.includes(t) && p.caras[t]) return file(res, archivoCara(p, t), 'image/jpeg');
+    }
     if (u.pathname === '/qr') { try { const s = qr(clean(u.searchParams.get('t'), 78)); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); return res.end(s); } catch { res.writeHead(400); return res.end(); } }
     if (u.pathname === '/events' || u.pathname === '/state') {
       const tk = u.searchParams.get('token'), p = tk && players.find(q => q.token === tk);
@@ -640,7 +677,7 @@ const server = http.createServer((req, res) => {
   if (req.headers['sec-fetch-site'] === 'cross-site') { res.writeHead(403); return res.end(); }
   const admin = u.pathname.startsWith('/admin/');
   if (admin && !tele) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error: 'Volvé a entrar con la clave' })); }
-  const max = !admin ? 5000 : u.pathname === '/admin/restaurar' ? 150e6 : 12e6, chunks = []; let size = 0;
+  const max = u.pathname === '/cara' ? 900e3 : !admin ? 5000 : u.pathname === '/admin/restaurar' ? 150e6 : 12e6, chunks = []; let size = 0;
   req.on('data', d => { size += d.length; if (size > max) return req.destroy(); chunks.push(d); });
   req.on('end', () => {
     let out; const body = Buffer.concat(chunks).toString('utf8');
@@ -658,6 +695,7 @@ const server = http.createServer((req, res) => {
       else if (!p) out = { error: 'Volvé a entrar', kicked: true };
       else if (u.pathname === '/answer') out = answer(p, b);
       else if (u.pathname === '/card') { const e = playCard(p, b.card, b.target); if (e) out = { error: e }; }
+      else if (u.pathname === '/cara') { const e = guardarCara(p, b); if (e) out = { error: e }; }
       else if (u.pathname === '/encuesta') { // vacío = pasó
         if (S.phase !== 'lobby') out = { error: 'El juego ya arrancó' };
         else if (!encuesta.includes(b.q)) out = { error: 'Esa pregunta cambió. Probá de nuevo.' };
@@ -669,6 +707,7 @@ const server = http.createServer((req, res) => {
 });
 server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `\n  El juego ya está abierto en otra ventana (puerto ${PORT}).\n` : e); process.exit(1); });
 restore();
+setInterval(() => { if (Date.now() - ultimo > HORAS6 && players.some(p => Object.keys(p.caras).length)) { borrarCaras(); push(); } }, 600e3).unref();
 server.listen(...(typeof PORT === 'number' ? [PORT, '0.0.0.0'] : [PORT]), () => {
   if (!LOCAL) return console.log(`La Escalera, modo online, puerto ${PORT}. Tele: tu dominio + /tv`);
   if (process.env.ABRIR) require('child_process').exec(`start "" http://localhost:${PORT}/tv`);
