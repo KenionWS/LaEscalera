@@ -1,4 +1,4 @@
-// Sulam, by Kenion: juego para la familia. Correr con: node server.js
+// Piso 8, by Kenion: juego para la familia. Correr con: node server.js
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), crypto = require('crypto');
 const qr = require('./qr');
 const PORT = +process.env.PORT || process.env.PORT || 3000;
@@ -41,13 +41,14 @@ const secs = ms => (ms / 1000).toFixed(2).replace('.', ',') + ' s';
 // ---------- estado ----------
 const AV = ['🦊', '🐼', '🦁', '🐸', '🐙', '🦄', '🐯', '🐨', '🐵', '🐷', '🐰', '🐔', '🐢', '🦉', '🐳', '🦋'];
 const CARD = {
-  banana: { icon: '🍌', name: 'Cáscara', text: 'Desafiás a alguien a un duelo: quien pierde baja 1 escalón', manual: true, target: true },
-  cambiazo: { icon: '🔄', name: 'Cambiazo', text: 'Desafiás a alguien a 3 escalones o menos: quien gana se queda con el lugar más alto', manual: true, target: true },
-  doble: { icon: '✌️', name: 'Doble o nada', text: 'En la próxima ronda subís o bajás el doble', manual: true },
-  escudo: { icon: '🛡️', name: 'Escudo', text: 'Si perdés un duelo contra alguien, no te pasa nada. Se usa solo' },
+  banana: { icon: '✂️', name: 'Cortar el cable', text: 'Desafiás a alguien a un duelo: quien pierde cae hasta el último piso seguro', manual: true, target: true },
+  cambiazo: { icon: '🔃', name: 'Tocar un piso', text: 'Desafiás a alguien que esté a 3 pisos o menos: quien gana se queda en el más alto y el otro va al más bajo', manual: true, target: true },
+  parar: { icon: '🛑', name: 'Parar', text: 'Desafiás a alguien a un duelo: quien pierde no puede subir en la próxima ronda', manual: true, target: true },
+  doble: { icon: '🚀', name: 'Turbo', text: 'En la próxima ronda subís o bajás el doble', manual: true },
+  escudo: { icon: '🧯', name: 'Freno de emergencia', text: 'Si perdés un duelo contra alguien, no te pasa nada. Se usa solo' },
   espejo: { icon: '🪞', name: 'Espejo', text: 'Si perdés un duelo contra alguien, lo sufre el otro. Se usa solo' },
 };
-let players = []; // {id, token, name, av, pos, cards, enc: {pregunta: respuesta}, streams, played, attacked, doble}
+let players = []; // {id, token, name, av, pos, cards, enc: {pregunta: respuesta}, streams, played, attacked, doble, parado: quién lo paró}
 let S = { phase: 'lobby', round: 0 };
 let key = Date.now(), timer = null, onEnd = null, deadline = 0, total = 0, paused = null, bag = [], last = '', used = new Set();
 const tvs = new Set();
@@ -72,7 +73,7 @@ function move(p, d) {
   return p.pos - from;
 }
 
-// ---------- reparto de escalones ----------
+// ---------- reparto de pisos ----------
 // errs: Map id -> error (menor es mejor)
 function rank(errs) {
   const out = {}, list = [...errs.values()], best = Math.min(...list), worst = Math.max(...list), half = Math.ceil(list.length / 2);
@@ -117,16 +118,26 @@ function borrarCaras(quienes) { // sin argumento: todas, incluso las que hayan q
   if (!quienes) try { for (const f of fs.readdirSync(DIR_CARAS)) if (/^[\w]+-(foto|festejo|enojo|triste)\.jpg$/.test(f)) fs.rmSync(path.join(DIR_CARAS, f), { force: true }); } catch {}
 }
 const clip = (id, ...tipos) => { const p = byId(id), t = C.clips && p && tipos.find(x => p.caras[x]); return t ? { id, t, v: p.caras[t] } : null; };
-const mal = id => key % 2 ? clip(id, 'enojo', 'triste') : clip(id, 'triste', 'enojo');
-function clipsDe(g, r, rows) { // qué caras van con cada resultado
-  const gana = rows.filter(x => x.win).map(x => clip(x.id, 'festejo'));
-  if (r.vs) return gana.length ? [...gana, ...rows.filter(x => !x.win).map(x => mal(x.id))].filter(Boolean) : [];
-  if (g.finalists && !gana.length) return g.finalists.map(id => clip(id, 'triste', 'enojo')).filter(Boolean).slice(0, 2);
-  if (g.finalists || gana.length) return gana.filter(Boolean).slice(0, g.finalists ? 2 : 3);
-  // Ronda común: hasta 2 de los que más subieron y 2 de los que más bajaron.
-  const ds = rows.map(x => x.d), max = Math.max(...ds), min = Math.min(...ds), n = rows.length > 12 ? 1 : 2;
-  const varios = (d, f) => shuffle(rows.filter(x => x.d === d)).map(x => f(x.id)).filter(Boolean).slice(0, n);
-  return [...(max > 0 ? varios(max, id => clip(id, 'festejo')) : []), ...(min < 0 ? varios(min, mal) : [])];
+const clipsDe = (g, rows) => rows.filter(x => x.win).map(x => clip(x.id, 'festejo')).filter(Boolean).slice(0, g.finalists ? 2 : 3); // junto a la respuesta: quienes ganaron
+
+// ---------- caras en grande: lo que se ve después de que se mueven los ascensores ----------
+// Cada cara: id, de y a (pisos), t (festejo, enojo o triste), txt, y corte o parado si le tocó.
+const pisos = n => Math.abs(n) === 1 ? '1 piso' : Math.abs(n) + ' pisos';
+const nombres = l => lista(l.map(x => byId(x.id).name));
+const mal = () => pick(['enojo', 'triste']);
+function escenaRonda(rows) {
+  rows = rows.filter(x => byId(x.id));
+  const suben = rows.filter(x => x.a > x.de), bajan = rows.filter(x => x.a < x.de), llegan = suben.filter(x => x.a === TOP);
+  if (!suben.length && !bajan.length) return null;
+  // Van 2 de cada lado: primero quien llegó arriba o más se movió, y a igualdad quien grabó su cara.
+  const elegir = (l, t) => shuffle(l).sort((x, y) => (y.a === TOP) - (x.a === TOP) || Math.abs(y.a - y.de) - Math.abs(x.a - x.de) || !!clip(y.id, ...t) - !!clip(x.id, ...t)).slice(0, 2);
+  const frase = (l, uno, varios, muchos) => l.length > 2 ? `${muchos} ${l.length}` : `${nombres(l)} ${l.length > 1 ? varios : uno}` + (l.every(x => x.a - x.de === l[0].a - l[0].de) ? ' ' + pisos(l[0].a - l[0].de) : '');
+  const sube = suben.length && frase(suben, 'sube', 'suben', 'Subieron'), baja = bajan.length && frase(bajan, 'baja', 'bajan', 'Bajaron');
+  return {
+    titulo: llegan.length ? `¡${nombres(llegan)} ${llegan.length > 1 ? 'llegaron' : 'llegó'} al piso ${TOP}!` : `¡${sube || baja}!`,
+    nota: llegan.length ? 'Ahora, la final contra toda la familia.' : sube && baja ? baja + '.' : '',
+    caras: [...elegir(suben, ['festejo']).map(x => ({ id: x.id, de: x.de, a: x.a, t: 'festejo' })), ...elegir(bajan, ['enojo', 'triste']).map(x => ({ id: x.id, de: x.de, a: x.a, t: mal() }))],
+  };
 }
 
 // ---------- encuesta del comienzo ----------
@@ -320,7 +331,7 @@ const sacarDuelo = tipo => { const id = draw('duelos-' + tipo, DUELOS[tipo]); re
 function newGame() {
   used = new Set(); bag = []; last = '';
   queue = (ORDER.length ? ORDER : C.orden || []).filter(t => G[t] || console.log(`Ojo: en "orden" no existe el juego "${t}"`));
-  for (const p of players) Object.assign(p, { pos: 0, cards: [], played: false, attacked: false, doble: false });
+  for (const p of players) Object.assign(p, { pos: 0, cards: [], played: false, attacked: false, doble: false, parado: '' });
   S = { phase: 'lobby', round: 0 };
 }
 // Un juego se puede jugar si está prendido y tiene contenido suficiente.
@@ -383,23 +394,37 @@ function solveRound(g, A, next = ladder) {
     let d = r.d[p.id] ?? (skipped || !online(p) ? 0 : -1);
     if (d > 0 && S.round >= HOT) d++;
     if (p.doble) d *= 2;
+    const frenado = !!p.parado && d > 0, de = p.pos;
+    if (frenado) d = 0;
     const got = move(p, d);
-    rows.push({ id: p.id, text: skipped ? 'Protagonista' : g.author === p.id ? 'Lo escribió' : label(g, A.get(p.id), p.id), d: got, safe: d < 0 && got === 0, doble: p.doble });
-    p.doble = false;
+    rows.push({ id: p.id, text: skipped ? 'Protagonista' : g.author === p.id ? 'Lo escribió' : label(g, A.get(p.id), p.id), d: got, de, a: p.pos, safe: d < 0 && got === 0, doble: p.doble, frenado });
+    p.doble = false; p.parado = '';
   }
   showReveal(g, r, rows, next);
 }
-function showReveal(g, r, rows, next) {
+// Después de responder: la respuesta, los ascensores moviéndose y las caras en grande. En un duelo de a dos se va directo a los ascensores.
+function showReveal(g, r, rows, next, escena) {
   rows.sort((a, b) => b.d - a.d || (b.win ? 1 : 0) - (a.win ? 1 : 0));
-  setPhase('reveal', 0, next, { reveal: { big: r.big, note: r.note || '', rows, tv: r.tv, vs: r.vs, board: r.board, clips: clipsDe(g, r, rows) } });
+  const mueve = rows.some(x => x.de !== x.a);
+  if (!escena && mueve) escena = escenaRonda(rows);
+  const reveal = { big: r.big, note: r.note || '', rows, tv: r.tv, vs: r.vs, board: r.board, clips: clipsDe(g, rows), mueve, escena };
+  const caras = () => escena ? setPhase('caras', 0, next, { reveal }) : next();
+  const subida = () => mueve ? setPhase('subida', 4600, caras, { reveal }) : caras();
+  if (r.vs) subida(); else setPhase('reveal', 0, subida, { reveal });
 }
 const mira = (g, p) => g.only ? !g.only.includes(p.id) : g.skipIds.includes(p.id); // no juega esta vez
 const usable = p => online(p) && !p.played && p.cards.some(c => CARD[c].manual);
-function ladder() {
-  const fin = players.filter(p => p.pos === TOP);
-  if (fin.length) return setPhase('ladder', 0, () => final(fin));
-  const next = () => S.round % 4 === 0 && S.duel !== S.round ? duel() : nextRound();
-  setPhase('ladder', 0, next, { cardsOpen: true });
+const arriba = () => players.filter(p => p.pos === TOP);
+const seguir = () => S.round % 4 === 0 && S.duel !== S.round ? duel() : nextRound();
+function tablero() { // los ascensores quietos: es el momento de tirar comodines
+  const fin = arriba();
+  if (fin.length) return setPhase('ladder', 0, () => final(arriba()));
+  setPhase('ladder', 0, seguir, { cardsOpen: true });
+}
+function ladder() { // si nadie puede tirar nada, no hace falta parar en el tablero
+  const fin = arriba();
+  if (fin.length) return final(fin);
+  players.some(usable) ? tablero() : seguir();
 }
 function playCard(p, card, targetId) {
   if (S.phase !== 'ladder' || !S.cardsOpen || paused || p.played) return 'Ahora no se puede';
@@ -411,12 +436,13 @@ function playCard(p, card, targetId) {
     if (!online(t)) return `${t.name} no está con el celu conectado`;
     if (t.attacked) return `A ${t.name} ya lo desafiaron en esta ronda`;
     if (card === 'cambiazo' && Math.abs(t.pos - p.pos) > 3) return `${t.name} está demasiado lejos`;
-    if (card === 'cambiazo' && t.pos === p.pos) return `${t.name} está en tu mismo escalón`;
+    if (card === 'cambiazo' && t.pos === p.pos) return `${t.name} está en tu mismo piso`;
+    if (card === 'parar' && t.parado) return `${t.name} ya está parado`;
     if (card === 'banana' && FLOORS.includes(t.pos)) return `${t.name} está en un piso seguro`;
     return versus(p, t, card);
   }
   p.cards.splice(i, 1); p.played = true; p.doble = true;
-  S.events.push({ icon: def.icon, text: `${p.name} juega a doble o nada` });
+  S.events.push({ icon: def.icon, text: `${p.name} puso el turbo: la próxima vale doble` });
   push();
 }
 
@@ -427,38 +453,49 @@ function duel() {
   play({ ...D, name: 'Duelo: ' + D.name, score: (n > 1 ? `Los ${n} mejores ganan un comodín.` : 'Quien gana se lleva un comodín.') + ' Nadie sube ni baja.' }, D.make(), (g, A) => {
     S.duel = S.round;
     const w = g.orden(A).slice(0, n).map(byId).filter(Boolean);
-    for (const p of w) p.cards.push(pick(inicial ? ['banana', 'cambiazo'] : Object.keys(CARD)));
+    for (const p of w) p.cards.push(pick(inicial ? ['banana', 'cambiazo', 'parar'] : Object.keys(CARD)));
     showReveal(g, { big: w.length ? lista(w.map(p => `${p.av} ${p.name}`)) : 'No ganó nadie', note: w.length > 1 ? 'Se llevan un comodín secreto cada uno' : w.length ? 'Se lleva un comodín secreto' : '' },
-      players.filter(p => A.has(p.id)).map(p => ({ id: p.id, text: label(g, A.get(p.id)), d: 0, win: w.includes(p) })), () => setPhase('ladder', 0, nextRound));
+      players.filter(p => A.has(p.id)).map(p => ({ id: p.id, text: label(g, A.get(p.id)), d: 0, de: p.pos, a: p.pos, win: w.includes(p) })), nextRound);
   });
 }
 // Un comodín contra alguien se define en un duelo entre los dos: lo sufre quien pierde.
+const JUGADA = {
+  banana: ['quiere cortarle el cable a', 'A quien pierde le cortan el cable: cae hasta el último piso seguro.'],
+  cambiazo: ['le quiere tocar un piso a', 'Quien gana se queda en el piso más alto. Si ya lo tenía, quien pierde baja 1.'],
+  parar: ['le quiere parar el ascensor a', 'Quien pierde no puede subir en la próxima ronda.'],
+};
 function versus(p, t, card) {
   const D = sacarDuelo('versus'), def = CARD[card];
   p.played = true; t.attacked = true;
-  play({ ...D, icon: def.icon, name: `${p.name} contra ${t.name}`, rules: `${p.name} tiró ${card === 'banana' ? 'una Cáscara' : 'un Cambiazo'}. Se define en un duelo: ${D.name}`, how: D.how,
-    score: card === 'banana' ? 'Quien pierde baja 1 escalón.' : 'Quien gana se queda con el escalón más alto. Si ya lo tenía, quien pierde baja 1.' },
+  play({ ...D, icon: def.icon, name: `${p.name} contra ${t.name}`, rules: `${p.name} ${JUGADA[card][0]} ${t.name}. Se define en un duelo: ${D.name}`, how: D.how, score: JUGADA[card][1] },
   { ...D.make(), only: [p.id, t.id], skipText: `Duelo entre ${p.name} y ${t.name}. ¡A alentar!` }, (g, A) => {
-    const both = players.includes(p) && players.includes(t), o = g.orden(A);
+    const both = players.includes(p) && players.includes(t), o = g.orden(A), txt = x => label(g, A.get(x.id));
     if (!both || !o.length || o.empate) { // el comodín vuelve a su dueño
-      return showReveal(g, { big: both ? '¡Empate!' : 'Duelo suspendido', note: (g.dato || '') + 'No pasa nada, y el comodín vuelve a su dueño.', vs: true }, [p, t].filter(x => players.includes(x)).map(x => ({ id: x.id, text: label(g, A.get(x.id)), d: 0 })), ladder);
+      const l = [p, t].filter(x => players.includes(x)), big = both ? '¡Empate!' : 'Duelo suspendido', note = (g.dato || '') + 'No pasa nada, y el comodín vuelve a su dueño.';
+      return showReveal(g, { big, note, vs: true }, l.map(x => ({ id: x.id, text: txt(x), d: 0, de: x.pos, a: x.pos })), ladder,
+        { titulo: big, nota: note, caras: l.map(x => ({ id: x.id, de: x.pos, a: x.pos, t: 'enojo', txt: txt(x) })) });
     }
     const w = byId(o[0]), l = w === p ? t : p, antes = new Map([[w, w.pos], [l, l.pos]]);
     p.cards.splice(p.cards.indexOf(card), 1);
-    let sufre = l, note = '';
+    let sufre = l, note = '', titulo = `¡Ganó ${w.name}!`, corte = false;
     const k = l.cards.findIndex(c => c === 'escudo' || c === 'espejo');
     if (k >= 0) {
       const c = l.cards.splice(k, 1)[0];
-      if (c === 'escudo') { sufre = null; note = `🛡️ ${l.name} tenía un escudo: no pasa nada.`; }
+      if (c === 'escudo') { sufre = null; note = `🧯 ${l.name} tenía el freno de emergencia: no pasa nada.`; }
       else { sufre = w; note = `🪞 ${l.name} tenía un espejo y se lo devolvió. `; }
     }
     if (sufre) {
-      const otro = sufre === w ? l : w;
-      if (card === 'cambiazo' && sufre.pos > otro.pos) { [sufre.pos, otro.pos] = [otro.pos, sufre.pos]; note += `¡${otro.name} se queda con el lugar de ${sufre.name}!`; }
-      else note += move(sufre, -1) ? `${sufre.name} baja 1 escalón.` : `El piso seguro salvó a ${sufre.name}.`;
+      const otro = sufre === w ? l : w, piso = sufre.pos;
+      if (card === 'parar') { sufre.parado = otro.name; titulo = `¡${otro.name} le paró el ascensor a ${sufre.name}!`; note += `${sufre.name} no puede subir en la próxima ronda.`; }
+      else if (card === 'cambiazo' && sufre.pos > otro.pos) { [sufre.pos, otro.pos] = [otro.pos, sufre.pos]; titulo = `¡${otro.name} le tocó un piso a ${sufre.name}!`; note += `${otro.name} sube al ${otro.pos} y ${sufre.name} baja al ${sufre.pos}.`; }
+      else if (!move(sufre, card === 'banana' ? -TOP : -1)) note += `El piso seguro salvó a ${sufre.name}.`;
+      else if (card === 'banana') { corte = true; titulo = `¡${otro.name} le cortó el cable a ${sufre.name}!`; note += `Cae del ${piso} al ${sufre.pos}, que es piso seguro.`; }
+      else note += `${sufre.name} baja 1 piso.`;
     }
-    showReveal(g, { big: `¡Ganó ${w.av} ${w.name}!`, note: (g.dato || '') + note, vs: true },
-      [w, l].map(x => ({ id: x.id, text: label(g, A.get(x.id)), d: x.pos - antes.get(x), win: x === w })), ladder); // vuelve a la escalera por si alguien más quiere tirar
+    note = (g.dato || '') + note;
+    showReveal(g, { big: titulo, note, vs: true },
+      [w, l].map(x => ({ id: x.id, text: txt(x), d: x.pos - antes.get(x), de: antes.get(x), a: x.pos, win: x === w })), ladder, // vuelve por si alguien más quiere tirar
+      { titulo, nota: note, caras: [w, l].map(x => ({ id: x.id, de: antes.get(x), a: x.pos, t: x === (sufre || l) ? mal() : 'festejo', txt: txt(x), corte: corte && x === sufre, parado: card === 'parar' && x === sufre })) });
   });
 }
 function final(fin) {
@@ -471,15 +508,17 @@ function final(fin) {
     const beat = fin.filter(p => A.has(p.id) && players.includes(p) && err(p) <= med), best = Math.min(...beat.map(err));
     const champs = beat.filter(p => err(p) === best); // empate exacto: ganan los dos
     const rows = players.map(p => {
-      const d = fin.includes(p) && !champs.includes(p) ? -2 : 0; if (d) p.pos = TOP - 2;
-      return { id: p.id, text: label(g, A.get(p.id)), d, win: champs.includes(p) };
+      const d = fin.includes(p) && !champs.includes(p) ? -2 : 0, de = p.pos;
+      if (d && champs.length === 0) p.pos = TOP - 2;
+      return { id: p.id, text: label(g, A.get(p.id)), d: p.pos - de, de, a: p.pos, win: champs.includes(p) };
     });
-    showReveal(g, { big: fmt(n), note: champs.length ? `¡${lista(champs.map(p => p.name))} ${champs.length > 1 ? 'le ganaron' : 'le ganó'} a la familia!` : `La familia resistió: ${names} ${fin.length > 1 ? 'bajan' : 'baja'} 2` }, rows, champs.length ? () => end(champs) : ladder);
+    showReveal(g, { big: fmt(n), note: champs.length ? `¡${lista(champs.map(p => p.name))} ${champs.length > 1 ? 'le ganaron' : 'le ganó'} a la familia!` : `La familia resistió: ${names} ${fin.length > 1 ? 'bajan' : 'baja'} 2` }, rows, champs.length ? () => end(champs) : ladder,
+      champs.length ? null : { titulo: '¡La familia resistió!', nota: `${names} ${fin.length > 1 ? 'bajan' : 'baja'} 2 pisos y seguimos.`, caras: rows.filter(x => x.d).slice(0, 4).map(x => ({ id: x.id, de: x.de, a: x.a, t: mal(), txt: x.text })) });
   });
 }
 function end(champs) {
   if (!champs) { const m = Math.max(...players.map(p => p.pos)); champs = players.filter(p => p.pos === m); }
-  setPhase('end', 0, null, { champs: champs.map(p => p.id), clips: champs.map(p => clip(p.id, 'festejo')).filter(Boolean).slice(0, 4) });
+  setPhase('end', 0, null, { champs: champs.map(p => p.id) });
 }
 
 // ---------- vistas ----------
@@ -495,9 +534,9 @@ function view(p) {
   const g = S.g, tv = !p;
   const left = paused !== null ? paused : deadline ? Math.max(0, deadline - Date.now()) : 0;
   const v = { key, phase: S.phase, round: S.round, encN: encuesta.length, left, total, paused: paused !== null, top: TOP, hot: S.round >= HOT, last: S.round === LAST,
-    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, caras: C.clips ? q.caras : {}, doble: q.doble, attacked: q.attacked })),
-    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs, clips: S.phase === 'end' ? S.clips : undefined, caras: !!C.clips, ver: VER };
-  if (g && ['intro', 'look', 'play', 'judge', 'reveal'].includes(S.phase)) {
+    players: players.map(q => ({ id: q.id, name: q.name, av: q.av, pos: q.pos, on: online(q), n: q.cards.length, done: !!(S.A && S.A.has(q.id)), enc: encuesta.filter(e => e in q.enc).length, caras: C.clips ? q.caras : {}, doble: q.doble, attacked: q.attacked, parado: !!q.parado })),
+    events: S.events || [], cardsOpen: !!S.cardsOpen && S.phase === 'ladder', manual: !!S.manual, deciding: S.phase === 'ladder' && S.cardsOpen ? players.filter(usable).length : 0, reveal: S.reveal, champs: S.champs, caras: !!C.clips, ver: VER };
+  if (g && ['intro', 'look', 'play', 'judge', 'reveal', 'subida', 'caras'].includes(S.phase)) {
     v.g = { icon: g.icon, name: g.name, rules: g.rules, skipIds: players.filter(q => mira(g, q)).map(q => q.id), finalists: g.finalists };
     if (S.phase === 'intro') Object.assign(v.g, { how: g.how, score: g.score });
     else Object.assign(v.g, { input: g.input, hideTimer: g.hideTimer });
@@ -510,7 +549,7 @@ function view(p) {
   if (tv) { const l = ips(); if (LOCAL) v.urls = (l.length ? l : ['localhost']).map(a => `http://${a}:${PORT}`); else v.sala = sala; }
   else {
     v.reveal = S.reveal && { ...S.reveal, tv: undefined };
-    v.me = { id: p.id, name: p.name, av: p.av, pos: p.pos, played: p.played, answered: !!(S.A && S.A.has(p.id)),
+    v.me = { id: p.id, name: p.name, av: p.av, pos: p.pos, played: p.played, parado: g && !g.orden && !g.finalists ? p.parado : '', answered: !!(S.A && S.A.has(p.id)),
       skip: g && mira(g, p) ? g.skipText : '', caras: Object.keys(p.caras), enc: S.phase === 'lobby' ? encuesta.map(q => ({ q, v: p.enc[q] })) : undefined, cards: p.cards.map(c => ({ id: c, ...CARD[c] })) };
   }
   return v;
@@ -534,7 +573,7 @@ function restore() {
   players = d.players.map(p => ({ ...p, enc: p.enc || {}, caras: Object.fromEntries(Object.entries(p.caras || {}).filter(([t]) => fs.existsSync(archivoCara(p, t)))), streams: new Set(), seen: 0 }));
   if (d.phase === 'lobby' || d.phase === 'end') return;
   S = { phase: 'ladder', round: d.round, duel: d.duel };
-  ladder(); // vuelve a la escalera y espera a quien maneja
+  tablero(); // vuelve al tablero y espera a quien maneja
 }
 function push() {
   save();
@@ -569,7 +608,7 @@ function join(b) {
     return { token: same.token };
   }
   if (players.length >= 16) return { error: 'Ya están los 16 lugares ocupados' };
-  const p = { id: crypto.randomBytes(4).toString('hex'), token: crypto.randomBytes(12).toString('hex'), name, av: AV.find(a => !players.some(q => q.av === a)), pos: 0, cards: [], caras: {}, enc: {}, streams: new Set(), seen: 0, played: false, attacked: false, doble: false };
+  const p = { id: crypto.randomBytes(4).toString('hex'), token: crypto.randomBytes(12).toString('hex'), name, av: AV.find(a => !players.some(q => q.av === a)), pos: 0, cards: [], caras: {}, enc: {}, streams: new Set(), seen: 0, played: false, attacked: false, doble: false, parado: '' };
   if (S.phase !== 'lobby') { // quien llega tarde arranca a la altura del último
     p.pos = players.length ? Math.min(...players.map(q => q.pos)) : 0;
   }
@@ -639,8 +678,8 @@ function adminPost(accion, b) {
   if (S.phase === 'lobby') { armarEncuesta(); push(); }
   return adminView();
 }
-const login = (res, msg, to = '/tv') => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sulam</title><link rel="icon" href="/marca/icono.svg"><body style="background:linear-gradient(135deg,#07182b,#0d3550 60%,#0a5a63) fixed;color:#fff;font:22px 'Open Sans','Segoe UI',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="${to}" style="display:grid;gap:14px;width:min(90vw,380px)"><img src="/marca/sulam.svg" alt="Sulam" style="width:260px"><h1 style="margin:0;font-size:30px">${to === '/tv' ? 'Pantalla de la tele' : 'Administrar'}</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#43edb4;color:#07182b">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
-const MARCA = ['sulam', 'sulam-hebreo', 'kenion', 'icono'].map(n => `/marca/${n}.svg`);
+const login = (res, msg, to = '/tv') => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Piso 8</title><link rel="icon" href="/marca/icono.svg"><body style="background:linear-gradient(135deg,#07182b,#0d3550 60%,#0a5a63) fixed;color:#fff;font:22px 'Open Sans','Segoe UI',sans-serif;display:grid;place-items:center;min-height:95vh"><form method="post" action="${to}" style="display:grid;gap:14px;width:min(90vw,380px)"><img src="/marca/piso-8.svg" alt="Piso 8" style="width:260px"><h1 style="margin:0;font-size:30px">${to === '/tv' ? 'Pantalla de la tele' : 'Administrar'}</h1><label>Clave<input name="clave" type="password" autofocus style="font:inherit;width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:0"></label><button style="font:inherit;font-weight:700;padding:12px;border:0;border-radius:10px;background:#43edb4;color:#07182b">Entrar</button><p style="margin:0;color:#ff9b82">${msg}</p></form>`); };
+const MARCA = ['piso-8', 'kenion', 'icono'].map(n => `/marca/${n}.svg`);
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x'), tele = LOCAL ? /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress || '') : (req.headers.cookie || '').split(/; */).includes('tele=' + COOKIE);
   res.setHeader('X-Robots-Tag', 'noindex'); res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
@@ -655,7 +694,7 @@ const server = http.createServer((req, res) => {
       if (u.pathname === '/admin') return file(res, path.join(__dirname, 'public/admin.html'), 'text/html; charset=utf-8');
       const json = (o, h = {}) => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h }); res.end(JSON.stringify(o)); };
       if (u.pathname === '/admin/datos') return json(adminView());
-      if (u.pathname === '/admin/copia') return json(db.copia(), { 'Content-Disposition': `attachment; filename="sulam-copia-${new Date().toISOString().slice(0, 10)}.json"` });
+      if (u.pathname === '/admin/copia') return json(db.copia(), { 'Content-Disposition': `attachment; filename="piso-8-copia-${new Date().toISOString().slice(0, 10)}.json"` });
       const x = u.pathname === '/admin/foto' && db.fotos().find(y => y.f === u.searchParams.get('f'));
       if (x) return file(res, x.full, mime(x.f));
     }
@@ -718,7 +757,7 @@ server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `\n  El juego 
 restore();
 setInterval(() => { if (Date.now() - ultimo > HORAS6 && players.some(p => Object.keys(p.caras).length)) { borrarCaras(); push(); } }, 600e3).unref();
 server.listen(...(typeof PORT === 'number' ? [PORT, '0.0.0.0'] : [PORT]), () => {
-  if (!LOCAL) return console.log(`Sulam, modo online, puerto ${PORT}. Tele: tu dominio + /tv`);
+  if (!LOCAL) return console.log(`Piso 8, modo online, puerto ${PORT}. Tele: tu dominio + /tv`);
   if (process.env.ABRIR) require('child_process').exec(`start "" http://localhost:${PORT}/tv`);
-  console.log(`\n  SULAM está listo.\n\n  Tele:   http://localhost:${PORT}/tv\n  Celus:  ${ips().map(a => `http://${a}:${PORT}`).join('   o   ')}\n\n  No cierres esta ventana mientras juegan.\n`);
+  console.log(`\n  PISO 8 está listo.\n\n  Tele:   http://localhost:${PORT}/tv\n  Celus:  ${ips().map(a => `http://${a}:${PORT}`).join('   o   ')}\n\n  No cierres esta ventana mientras juegan.\n`);
 });

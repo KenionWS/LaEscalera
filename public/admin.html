@@ -1,5 +1,5 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar Sulam</title><link rel="icon" href="/marca/icono.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Open+Sans:wght@400;600;700&display=swap">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Administrar Piso 8</title><link rel="icon" href="/marca/icono.svg"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Open+Sans:wght@400;600;700&display=swap">
 <style>
 :root{--ink:#07182b;--bg:#f3f8f8;--card:#fff;--line:#bcd2d5;--soft:#4c6570;--go:#0a5a63;--hot:#b8331a;--sun:#43edb4}h1,h2{font-family:Montserrat,"Segoe UI",system-ui,sans-serif;font-weight:800}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Open Sans","Segoe UI",system-ui,sans-serif}
@@ -21,7 +21,7 @@ ul.list{list-style:none;margin:0;padding:0;background:var(--card);border:1.5px s
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 16px;display:none;gap:14px;align-items:center;max-width:92vw;z-index:9}#toast.bad{background:var(--hot)}#toast button{background:none;border:0;color:var(--sun);min-height:0;padding:4px}
 @media(max-width:760px){.wrap{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px}nav{display:flex;overflow-x:auto}nav a{white-space:nowrap}.two,.par{grid-template-columns:minmax(0,1fr)}ul.list>li{flex-wrap:wrap}.tx{flex-basis:100%}}
 </style></head><body>
-<header><img src="/marca/sulam.svg" alt="Sulam"><span>Administrar</span><a href="/tv">Ir a la tele</a></header>
+<header><img src="/marca/piso-8.svg" alt="Piso 8"><span>Administrar</span><a href="/tv">Ir a la tele</a></header>
 <div id="av"></div><div class="wrap"><nav id="nav" aria-label="Secciones"></nav><main id="m"></main></div><div id="toast" role="status"></div>
 <script>
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -85,7 +85,7 @@ function fotos(){const S=$('#fotos'),F=D.fotos;
 function copia(){$('#m').innerHTML=`<h1>Copia de seguridad</h1><p class="soft">Guarda todo el contenido, las fotos y el orden en un solo archivo. También sirve para pasar lo que cargaste de tu compu al servidor.</p><p class="soft" style="overflow-wrap:anywhere">Este servidor guarda en: ${esc(D.guardado.ruta)}</p>
  <h2>Descargar</h2><p>Hacelo cada vez que cargues cosas importantes, sobre todo antes de publicar una versión nueva.</p><a class="btn" href="/admin/copia">Descargar copia</a>
  <h2>Restaurar</h2><p>Reemplaza todas las preguntas y consignas por las del archivo. Las fotos se suman a las que ya están.</p><label class="btn">Elegir archivo<input type="file" accept=".json,application/json" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
- $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de Sulam',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
+ $('#m input').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let b;try{b=JSON.parse(await f.text())}catch{return toast('Ese archivo no es una copia de Piso 8',true)}if(confirm('¿Reemplazar todo el contenido actual por el de esta copia?')&&await post('restaurar',b)){draw();toast('Copia restaurada')}}}
 addEventListener('hashchange',()=>{edit=null;draw();scrollTo(0,0)});
 fetch('/admin/datos').then(r=>r.json()).then(d=>{D=d;draw()}).catch(()=>$('#m').textContent='No se pudo cargar. Recargá la página.');
 </script></body></html>

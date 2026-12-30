@@ -86,7 +86,7 @@ module.exports = function abrir(base, dir, fotosRepo) {
 
   D.copia = () => ({ escalera: 1, contenido: Object.fromEntries(claves.map(k => [k, D.C[k]])), fotos: D.fotos().map(x => ({ archivo: x.f, data: fs.readFileSync(x.full).toString('base64') })) });
   D.restaurar = (c, juegos) => { // valida todo antes de tocar nada; las fotos que ya están no se borran
-    if (!c || c.escalera !== 1 || typeof c.contenido !== 'object' || !Array.isArray(c.fotos)) throw new Error('Ese archivo no es una copia de Sulam');
+    if (!c || c.escalera !== 1 || typeof c.contenido !== 'object' || !Array.isArray(c.fotos)) throw new Error('Ese archivo no es una copia de Piso 8');
     const nuevo = {}, fotos = [];
     for (const k of claves) if (c.contenido[k] !== undefined) try { nuevo[k] = validar(k, c.contenido[k], juegos); } catch (e) { throw new Error(`En "${k}": ${e.message}`); }
     for (const x of c.fotos) {
